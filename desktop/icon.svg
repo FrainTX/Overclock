@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#3a2a18"/><stop offset="0.6" stop-color="#1c140d"/><stop offset="1" stop-color="#0d0a07"/></radialGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7ae"/><stop offset="0.45" stop-color="#f0b84a"/><stop offset="1" stop-color="#9a6420"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e1812"/><stop offset="1" stop-color="#0c0907"/></linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="none" stroke="#c9973a" stroke-opacity="0.45" stroke-width="6"/>
+  <g transform="translate(256 300)">
+    <g fill="#7a5620">
+      <!-- зубья шестерни-оправы -->
+      <path d="M-200 0 A200 200 0 0 1 200 0 L176 0 A176 176 0 0 0 -176 0 Z"/>
+    </g>
+    <path d="M-182 0 A182 182 0 0 1 182 0 Z" fill="url(#brass)"/>
+    <path d="M-160 0 A160 160 0 0 1 160 0 Z" fill="url(#face)"/>
+    <path d="M113 -113 A160 160 0 0 1 160 0 L134 0 A134 134 0 0 0 95 -95 Z" fill="#ef4a34" fill-opacity="0.35"/>
+    <g stroke-linecap="round">
+      <line x1="-148" y1="0" x2="-124" y2="0" stroke="#aab2bc" stroke-width="9"/>
+      <line x1="-104.7" y1="-104.7" x2="-87.7" y2="-87.7" stroke="#aab2bc" stroke-width="9"/>
+      <line x1="0" y1="-148" x2="0" y2="-124" stroke="#f0a83a" stroke-width="9"/>
+      <line x1="104.7" y1="-104.7" x2="87.7" y2="-87.7" stroke="#ef4a34" stroke-width="9"/>
+      <line x1="148" y1="0" x2="124" y2="0" stroke="#ef4a34" stroke-width="9"/>
+      <line x1="-136.7" y1="-56.6" x2="-122" y2="-50.5" stroke="#aab2bc" stroke-width="5"/>
+      <line x1="-56.6" y1="-136.7" x2="-50.5" y2="-122" stroke="#aab2bc" stroke-width="5"/>
+      <line x1="56.6" y1="-136.7" x2="50.5" y2="-122" stroke="#f0a83a" stroke-width="5"/>
+      <line x1="136.7" y1="-56.6" x2="122" y2="-50.5" stroke="#ef4a34" stroke-width="5"/>
+    </g>
+    <g transform="rotate(-38)">
+      <path d="M-10 0 L0 -132 L10 0 Z" fill="#ff5a3c"/>
+    </g>
+    <circle r="26" fill="url(#brass)"/><circle r="10" fill="#3a2a10"/>
+    <rect x="-200" y="0" width="400" height="22" rx="6" fill="#5a3e14"/>
+  </g>
+  <text x="256" y="420" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="58" letter-spacing="6" fill="url(#brass)">OVERCLOCK</text>
+</svg>

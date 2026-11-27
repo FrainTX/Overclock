@@ -1,0 +1,65 @@
+Все звуки в этой папке — CC0 (общественное достояние): можно использовать где угодно, в том числе коммерчески.
+Файлы обрезаны/нормализованы под игру (tools/audio.mjs). Недостающее синтезируется в src/audio/audio.ts.
+
+Источники (OpenGameArt.org, лицензия CC0):
+- chop.wav ............ «Woodcutting» — fvcalderan — https://opengameart.org/content/woodcutting
+- treefall.wav ........ «tree chop fall thud» — kheetor — https://opengameart.org/content/tree-chop-fall-thud
+- mine.wav ............ «Breaking Rock» — themightyglider — https://opengameart.org/content/breaking-rock
+- intro_clank.wav ..... «Blacksmith's Hammer» — vishwajai — https://opengameart.org/content/blacksmiths-hammer
+- intro_engine.wav .... «Steamboat Engine Sound» — spring-spring — https://opengameart.org/content/steamboat-engine-sound
+- intro_boom.wav ...... «Mechanical Explosion» — spring-spring — https://opengameart.org/content/mechanical-explosion
+- intro_wind.wav ...... «Clock Wind Sounds» — bmaczero — https://opengameart.org/content/clock-wind-sounds
+- intro_spark.wav, intro_sparkhit.wav — «Electricity Sound Effects» — bmaczero — https://opengameart.org/content/electricity-sound-effects-0
+- intro_bong.wav ...... «Metal Impact Sounds» — bmaczero — https://opengameart.org/content/metal-impact-sounds
+- intro_steam.wav ..... «Steam release sounds» — bart — https://opengameart.org/content/steam-release-sounds
+- intro_whistle.wav ... «Steam whistle» — bart — https://opengameart.org/content/steam-whistle
+- intro_slam.wav ...... «100 CC0 metal and wood SFX» — rubberduck — https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- pickup*, coin* ...... «80 CC0 RPG SFX» — rubberduck — https://opengameart.org/content/80-cc0-rpg-sfx
+- place*, placemetal*, remove*, click*, research1, quest1, splash*, machine*, explosion1, creature*
+  ...................... «100 CC0 SFX» / «80 CC0 RPG SFX» — rubberduck — https://opengameart.org/content/100-cc0-sfx
+- ui_hover, ui_click, ui_back, ui_open, ui_close, ui_confirm, ui_error, ui_toggle (.ogg)
+  ...................... «Interface Sounds» — Kenney (kenney.nl) — https://opengameart.org/content/interface-sounds
+- intro_swish1.wav, intro_swish2.wav — «Swishes Sound Pack» — artisticdude — https://opengameart.org/content/swishes-sound-pack
+- intro_ratchet.wav, intro_clunk.wav, intro_type.wav — «Mechanical Sounds» — bmaczero — https://opengameart.org/content/mechanical-sounds
+
+Музыка (public/music, CC0):
+- menu_theme.ogg ...... «Steampunk Music» (allin) — bertsz — https://opengameart.org/content/steampunk-music
+
+Этап 4 (бой, аварии, ремонт), всё CC0:
+- shot1, shot2, hurt1, hurt2, hit3 (.ogg) — «100 CC0 SFX» — rubberduck — https://opengameart.org/content/100-cc0-sfx
+- zap1, zap2, fire1, fire2 (.ogg) — «80 CC0 RPG SFX» — rubberduck — https://opengameart.org/content/80-cc0-rpg-sfx
+- repair1, repair2, break1, wrench1 (.ogg) — «100 CC0 metal and wood SFX» — rubberduck — https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- creature* (.ogg) — «80 CC0 RPG SFX» — rubberduck (уже были в папке)
+
+Этап 5 (транспорт и погода), всё CC0:
+- rain_loop.wav, thunder.wav — нарезка из «Rain (long thunder)» — WuxiaScrub — https://opengameart.org/content/rain-long-thunder
+- engine_steam.ogg, engine_motor.ogg, rolling.ogg, drone.ogg, pneumo.ogg — «30 CC0 SFX loops» — rubberduck — https://opengameart.org/content/30-cc0-sfx-loops
+
+Персонаж v2 (шаги, одежда, прыжки, вода, еда, ранец), всё CC0, OpenGameArt.org:
+- step_grass1-5, cloth1-4, gear1-2, equip1-3 (.wav) — «50 RPG sound effects» — Kenney (kenney.nl) — https://opengameart.org/content/50-rpg-sound-effects
+- step_sand1-4, step_stone1-4 (.wav) — «Fantozzi's Footsteps (Grass/Sand & Stone)» — qubodup — https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+- step_metal1-3, step_wood1-3 (.wav) — «Footsteps Leather, Cloth, Armor» — HaelDB — https://opengameart.org/content/footsteps-leather-cloth-armor
+- land1, land2 (.wav) — «Jump Landing» — Macro — https://opengameart.org/content/jump-landing
+- land_hard.wav ....... «Jump Landing Sound» — qubodup — https://opengameart.org/content/jump-landing-sound
+- eat1-4 (.wav) ....... «7 Eating Crunches» — StarNinjas — https://opengameart.org/content/7-eating-crunches
+- splash_in, swim1, swim2 (.wav) — «Water Splash and sand footsteps» — Peludo — https://opengameart.org/content/water-splash-and-sand-footsteps
+- jet_loop.wav ........ «Rocket Engine» — theMinesAreShakin — https://opengameart.org/content/rocket-engine
+- whoosh.wav .......... «Air whoosh» — pyranostudios — https://opengameart.org/content/air-whoosh
+- grunt1-3 (.wav) ..... «15 vocal male strain/hurt/pain/jump sounds» — qubodup — https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds
+- взмах инструмента — те же intro_swish1/2 («Swishes Sound Pack», artisticdude)
+
+Машины (всё CC0, OpenGameArt.org):
+- car_start.wav ....... «Car Engine Start 01» — looneybits — https://opengameart.org/content/car-engine-start-01
+- car_door1, car_door2 (.wav) — «4 Door Closes» — StarNinjas — https://opengameart.org/content/4-door-closes
+- eng_jeep.wav, eng_truck.wav — «Racing car engine sound loops» — domasx2 — https://opengameart.org/content/racing-car-engine-sound-loops
+- horn_truck.wav ...... «Their coming! generic horn sound» — StumpyStrust — https://opengameart.org/content/their-coming-generic-horn-sound
+- horn_jeep.wav ....... «Bicycle Horn» — AntumDeluge — https://opengameart.org/content/bicycle-horn
+- гудок паромобиля — паровой свисток intro_whistle.wav («Steam whistle», bart)
+
+Интро — кинематографичные слои (Freesound.org, лицензия CC0 1.0):
+- cine_impact.mp3 ..... «Sound Design Elements Impact SFX PS 001» — AudioPapkin — https://freesound.org/people/AudioPapkin/sounds/749465/
+- cine_hit.mp3 ........ «Sound Design Elements Impact SFX PS 017» — AudioPapkin — https://freesound.org/people/AudioPapkin/sounds/755054/
+- cine_whoosh.mp3 ..... «Sound Design Elements Whoosh SFX 048» — AudioPapkin — https://freesound.org/people/AudioPapkin/sounds/812685/
+- cine_riser.mp3 ...... «Riser Hit sfx 024» — AudioPapkin — https://freesound.org/people/AudioPapkin/sounds/511876/
+- cine_bright.mp3 ..... «Bright sfx hit» — xkeril — https://freesound.org/people/xkeril/sounds/736849/
+- cine_stab.mp3 ....... «Stab reverb hit (minimal)» — xkeril — https://freesound.org/people/xkeril/sounds/736850/

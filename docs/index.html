@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OVERCLOCK — исходный код</title>
+<meta name="description" content="OVERCLOCK — индустриальный тайкун от N1ks Studio: от пара до термояда. Исходный код, сборка, моды и лицензия.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="img/icon-64.png">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+  .gh-sec { padding: clamp(64px, 9vw, 120px) 0; position: relative; }
+  .gh-sec-dark { background: linear-gradient(180deg, #000, #05070a 40%, #000); }
+  .gh-eyebrow { font: 500 12.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); margin-bottom: 14px; }
+  .gh-eyebrow::before { content: "// "; opacity: 0.6; }
+  .gh-sub { color: var(--dim); max-width: 760px; margin-top: 16px; font-size: 18px; }
+  .gh-tiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; margin-top: 40px; }
+  .gh-tile { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr auto; aspect-ratio: 1 / 1.08; padding: 12px 14px; border-radius: 12px;
+    background: linear-gradient(160deg, rgba(127, 212, 255, 0.08), rgba(0, 0, 0, 0.6)); box-shadow: inset 0 0 0 1px var(--cline2), 0 0 30px -12px rgba(127, 212, 255, 0.45); color: var(--cyan2); font-family: var(--mono); transition: transform 0.25s var(--ease), box-shadow 0.25s; }
+  .gh-tile:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px rgba(127, 212, 255, 0.7), 0 0 40px -8px rgba(127, 212, 255, 0.7); }
+  .gh-tile i { font-style: normal; font-size: 13px; } .gh-tile em { font-style: normal; font-size: 11px; opacity: 0.6; }
+  .gh-tile b { grid-column: 1 / -1; align-self: center; justify-self: center; font: 400 46px/1 var(--display); color: #dff4ff; text-shadow: 0 0 18px rgba(127, 212, 255, 0.85); }
+  .gh-tile span { grid-column: 1 / -1; justify-self: center; font: 600 13px var(--font); color: var(--ink); }
+  .gh-tile.hot { background: linear-gradient(160deg, rgba(255, 178, 62, 0.14), rgba(0, 0, 0, 0.6)); box-shadow: inset 0 0 0 1px var(--line2), 0 0 30px -12px rgba(255, 170, 60, 0.6); color: #ffd27a; }
+  .gh-tile.hot b { color: #ffe7ae; text-shadow: 0 0 18px rgba(255, 170, 60, 0.9); }
+  .gh-feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-top: 40px; }
+  .gh-feat { padding: 24px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .gh-feat h3 { margin: 10px 0 8px; } .gh-feat p { color: var(--dim); font-size: 15.5px; }
+  .gh-feat code { color: var(--cyan); font: 500 13px var(--mono); }
+  .gh-num { font: 400 40px/1 var(--display); color: var(--acc); text-shadow: var(--glow); }
+  .gh-gal { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 36px; }
+  .gh-gal figure { margin: 0; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line), 0 20px 50px -20px rgba(0, 0, 0, 0.9); position: relative; }
+  .gh-gal img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: transform 0.6s var(--ease); }
+  .gh-gal figure:hover img { transform: scale(1.04); }
+  .gh-gal figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 10px; font: 500 13px var(--mono); color: var(--ink); background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
+  pre.gh-term { margin: 26px 0 0; padding: 22px 24px; border-radius: 14px; background: #030405; box-shadow: inset 0 0 0 1px var(--cline); font: 500 14.5px/1.75 var(--mono); color: #cfe8f6; overflow: auto; }
+  pre.gh-term .c { color: var(--mute); } pre.gh-term .p { color: var(--acc); }
+  .gh-tree { font: 500 14px/1.7 var(--mono); color: var(--dim); white-space: pre; margin-top: 22px; padding: 20px 24px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); overflow: auto; }
+  .gh-tree b { color: var(--ink); font-weight: 500; }
+  .gh-lic { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 36px; }
+  .gh-lic div { padding: 24px; border-radius: 16px; background: var(--card); }
+  .gh-lic .yes { box-shadow: inset 0 0 0 1px var(--cline2); } .gh-lic .no { box-shadow: inset 0 0 0 1px rgba(255, 90, 70, 0.4); }
+  .gh-lic h3 { margin-bottom: 12px; } .gh-lic ul { margin: 0; padding-left: 20px; color: #d8d1c5; } .gh-lic li { margin: 6px 0; }
+  .gh-lic .yes h3 { color: var(--cyan2); } .gh-lic .no h3 { color: #ff9f8a; }
+  .gh-sign { margin-top: 36px; padding: 22px 26px; border-radius: 14px; font: 500 15px/1.7 var(--mono); color: #ffdcaa; background: rgba(255, 178, 62, 0.06); box-shadow: inset 0 0 0 1px var(--line2); }
+  .gh-row-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  @media (max-width: 900px) { .gh-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .gh-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gh-tile b { font-size: 36px; } }
+</style>
+</head>
+<body>
+<script src="intro.js"></script>
+<header class="top" id="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#top" aria-label="OVERCLOCK — наверх"><img src="img/icon-64.png" alt="" width="30" height="30"><span>OVERCLOCK</span></a>
+    <nav class="nav" aria-label="Разделы"><a href="#about">Игра</a><a href="#eras">Эпохи</a><a href="#shots">Кадры</a><a href="#build">Сборка</a><a href="#mods">Моды</a><a href="#license">Лицензия</a></nav>
+    <a class="btn btn-sm" href="https://overclock.guloxy.com/play/">Играть</a>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <canvas class="hero-cv" aria-hidden="true"></canvas>
+  <div class="el-card" aria-hidden="true"><i>7</i><em>14,007</em><b>N</b><span>Азот</span></div>
+  <div class="wrap hero-in">
+    <p class="kicker"><span class="dot"></span>Исходный код · v0.20.1 · source-available</p>
+    <h1 class="logo-type">OVER<span class="br"></span>CLOCK</h1>
+    <div class="hero-floor" aria-hidden="true"></div>
+    <p class="hero-by">by N1ks Studio</p>
+    <p class="lead">Индустриальный тайкун: начните с печи и ящика руды, а закончите термоядом, космической программой и ускорителем частиц «Оверклок».</p>
+    <div class="hero-cta">
+      <a class="btn btn-big" href="https://overclock.guloxy.com/play/"><span><b>Играть в браузере</b><small>бесплатно, без установки</small></span></a>
+      <a class="btn btn-big btn-ghost" href="#build"><span><b>Собрать из исходников</b><small>Node.js 22 · npm run dev</small></span></a>
+    </div>
+  </div>
+</section>
+
+<section class="gh-sec gh-sec-dark" id="about">
+  <div class="wrap">
+    <p class="gh-eyebrow">о проекте</p>
+    <h2>Завод, который растёт вместе с эпохой</h2>
+    <p class="gh-sub">Бесконечный трёхмерный мир, руда и лес, конвейеры и трубы, цеха в несколько этажей, рабочие, города и рынок. Каждая машина собрана из сотен деталей, а большие станции — это здания, в которые заходят и где управляют рычагами.</p>
+    <div class="gh-feats">
+      <div class="gh-feat"><div class="gh-num">1002</div><h3>исследований</h3><p>Реальные технологии от тигельной стали и машины Уатта до токамака и ловушки антивещества. Шесть эпох и семь веток ведут к пяти ключам финала.</p></div>
+      <div class="gh-feat"><div class="gh-num">214</div><h3>построек</h3><p>Печи и буры, химзаводы и прокатные станы, энергоблок СКД, ПГУ и ГАЭС с пультом в операторской, стартовый стол и ЦУП.</p></div>
+      <div class="gh-feat"><div class="gh-num">480</div><h3>предметов</h3><p>Руда, слитки, детали, топливо, электроника, ракеты. У большинства есть 3D-модель на конвейере.</p></div>
+      <div class="gh-feat"><div class="gh-num">API v1</div><h3>официальные моды</h3><p>JSON- и JS-моды: свои предметы, машины с 3D-моделями, исследования и события. <code>mods/README.md</code></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="gh-sec" id="eras">
+  <div class="wrap">
+    <p class="gh-eyebrow">таблица эпох</p>
+    <h2>От пара до термояда</h2>
+    <p class="gh-sub">Шесть эпох — как элементы, из которых собирается завод. В конце — ускоритель частиц «Оверклок» в пять стадий, каждую открывает ключевое исследование.</p>
+    <div class="gh-tiles">
+      <div class="gh-tile"><i>1</i><em>1769</em><b>Па</b><span>Эпоха пара</span></div>
+      <div class="gh-tile"><i>2</i><em>1882</em><b>Эл</b><span>Электричество</span></div>
+      <div class="gh-tile"><i>3</i><em>1913</em><b>Хи</b><span>Нефть и химия</span></div>
+      <div class="gh-tile"><i>4</i><em>1950</em><b>Км</b><span>Комбинаты</span></div>
+      <div class="gh-tile"><i>5</i><em>1971</em><b>Со</b><span>Современность</span></div>
+      <div class="gh-tile"><i>6</i><em>1957</em><b>Ор</b><span>Орбита</span></div>
+      <div class="gh-tile hot"><i>7</i><em>финал</em><b>Ов</b><span>«Оверклок»</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="gh-sec gh-sec-dark" id="shots">
+  <div class="wrap">
+    <p class="gh-eyebrow">кадры из игры</p>
+    <h2>Как это выглядит</h2>
+    <div class="gh-gal">
+      <figure><img src="img/big-steam.jpg" alt="Паровой комбинат на закате"><figcaption>Паровой комбинат</figcaption></figure>
+      <figure><img src="img/console.jpg" alt="Экранный пульт энергоблока"><figcaption>Пульт энергоблока СКД</figcaption></figure>
+      <figure><img src="img/space.jpg" alt="Старт ракеты"><figcaption>Космическая программа</figcaption></figure>
+      <figure><img src="img/big-elec-night.jpg" alt="Электростанции ночью"><figcaption>Электросеть ночью</figcaption></figure>
+      <figure><img src="img/big-chem.jpg" alt="Химический комбинат"><figcaption>Нефть и химия</figcaption></figure>
+      <figure><img src="img/research.jpg" alt="Окно исследований"><figcaption>Тысяча исследований</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="gh-sec" id="build">
+  <div class="wrap">
+    <p class="gh-eyebrow">сборка</p>
+    <h2>Собрать и запустить</h2>
+    <p class="gh-sub">Нужен Node.js 22 или новее. Сборка — только для себя: распространять сборки и изменённые версии нельзя.</p>
+<pre class="gh-term"><span class="c"># зависимости</span>
+<span class="p">$</span> npm install
+<span class="c"># игра в браузере: http://127.0.0.1:5173</span>
+<span class="p">$</span> npm run dev
+<span class="c"># сборка в dist/ и проверка типов</span>
+<span class="p">$</span> npm run build
+<span class="p">$</span> npm run typecheck
+<span class="c"># ПК-версия (Electron) и сервер мультиплеера</span>
+<span class="p">$</span> npm run desktop
+<span class="p">$</span> node server/mp.mjs</pre>
+    <div class="gh-tree"><b>src/game/</b>     симуляция: фабрика, конвейеры, электросети, игрок, транспорт, рынок
+<b>src/data/</b>     предметы, рецепты, постройки, исследования (+ пакеты data/ext/*)
+<b>src/render/</b>   геометрия моделей, материалы, небо, дым, ракеты
+<b>src/ui/</b>       HUD, окна машин, исследования, пульт станций, справка
+<b>src/mods/</b>     загрузчик и API модов
+<b>src/net/</b>      мультиплеер
+<b>mods/</b>         SDK: документация, примеры, типы API
+<b>server/</b>       сервер мультиплеера
+<b>desktop/</b>      ПК-версия (Electron)</div>
+  </div>
+</section>
+
+<section class="gh-sec gh-sec-dark" id="mods">
+  <div class="wrap">
+    <p class="gh-eyebrow">моды</p>
+    <h2>Сделайте свою машину</h2>
+    <p class="gh-sub">JSON-мод — только данные: предметы, рецепты, постройки из деталей, исследования. JS-мод — модели кодом, вращающиеся детали и события во время игры. Установка — меню «Моды» → «Установить из файла».</p>
+<pre class="gh-term"><span class="c">// @mod {"id":"windmill","name":"Мельница","version":"1.0","author":"Вы"}</span>
+<span class="p">export default function</span> (api) {
+  api.addBuilding({ id: 'wm_windmill', name: 'Деревянная мельница', kind: 'wind', kw: 6, size: [2, 2],
+    model: (g) =&gt; { g.box(0, 0, 0, 1.9, 0.3, 1.9, 0x8d8a86); g.box(0, 0.3, 0, 1.5, 3.4, 1.5, 0x8a5c36, { taper: 0.72 }); } });
+  api.onTick((ctx) =&gt; { <span class="c">/* 20 раз в секунду */</span> });
+}</pre>
+    <div class="gh-row-cta"><a class="btn" href="../mods/README.md">Документация SDK</a><a class="btn btn-ghost" href="../mods/example-windmill.js">Пример JS-мода</a><a class="btn btn-ghost" href="../mods/example-steel-pack.json">Пример JSON-мода</a></div>
+  </div>
+</section>
+
+<section class="gh-sec" id="license">
+  <div class="wrap">
+    <p class="gh-eyebrow">лицензия и авторство</p>
+    <h2>Код открыт. Игра — нашей студии</h2>
+    <p class="gh-sub">OVERCLOCK — source-available: код можно читать, изучать и улучшать, но игра остаётся собственностью N1ks Studio. Полный текст — <a href="../LICENSE.md">LICENSE.md</a>.</p>
+    <div class="gh-lic">
+      <div class="yes"><h3>Можно</h3><ul><li>читать и изучать код</li><li>собирать и играть для себя</li><li>делать форк и присылать pull request</li><li>делать моды и бесплатно их публиковать — мод ваш</li><li>цитировать фрагменты со ссылкой</li></ul></div>
+      <div class="no"><h3>Нельзя без разрешения</h3><ul><li>распространять и продавать игру или её сборки</li><li>менять название, автора, убирать N1ks Studio</li><li>выдавать игру или её части за свою работу</li><li>брать код, модели и данные в другие проекты</li><li>обучать на коде модели машинного обучения</li></ul></div>
+    </div>
+    <div class="gh-sign">© 2026 N1ks Studio. Все права защищены.<br>OVERCLOCK, N1ks Studio, логотип и иконки — знаки студии.<br>render(N1ks.studio);</div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="brand"><img src="img/icon-64.png" alt="" width="26" height="26"><span>OVERCLOCK</span></div>
+    <p>© 2026 N1ks Studio · v0.20.1 · <a href="https://overclock.guloxy.com">overclock.guloxy.com</a></p>
+    <a href="#top">Наверх ↑</a>
+  </div>
+</footer>
+<script src="hero.js"></script>
+<script>
+  // шапка темнеет при прокрутке (как на сайте)
+  (() => { const t = document.querySelector('.top'); const f = () => t.classList.toggle('solid', scrollY > 40); addEventListener('scroll', f, { passive: true }); f(); })();
+</script>
+</body>
+</html>

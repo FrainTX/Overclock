@@ -605,6 +605,23 @@ export class ResearchPanel {
   constructor(parent: HTMLElement, private ctx: ResearchCtx) { parent.append(this.root); }
   get open() { return !this.root.classList.contains('hidden'); }
   show(v: boolean) { this.root.classList.toggle('hidden', !v); if (v) this.render(); }
+  private sig = '';
+  /** Что видно в окне: изученные, доступные и по карману (меняется от снимка хоста, работы лабораторий, денег). */
+  private sigNow() {
+    let d = 0, o = 0, c = 0;
+    for (const r of RESEARCH) { const st = this.ctx.state(r); if (st === 'done') d++; else if (st === 'open') { o++; if (this.ctx.afford(r)) c++; } }
+    return `${d}/${o}/${c}`;
+  }
+  private totals() {
+    const sc = this.ctx.science(), done = RESEARCH.filter((r) => this.ctx.state(r) === 'done').length;
+    return `$ ${this.ctx.money().toLocaleString('ru-RU')} · ${(Object.keys(SCI_NAMES) as Sci[]).filter((k) => k === 'basic' || sc[k] > 0).map((k) => `<b class="s-${k}">${SCI_NAMES[k]}: ${Math.floor(sc[k])}</b>`).join(' · ')} · изучено ${done}/${RESEARCH.length}`;
+  }
+  /** Перерисовать, если что-то поменялось без клика (общий мир, наука из лабораторий); деньги и наука в шапке — без перерисовки. */
+  refresh() {
+    if (!this.open) return;
+    if (this.sigNow() !== this.sig) { this.render(); return; }
+    const t = this.root.querySelector('.sci-tot'), h = this.totals(); if (t && t.innerHTML !== h) t.innerHTML = h;
+  }
   private node(r: ResearchDef, grid = true) {
     const st = this.ctx.state(r), can = st === 'open' && this.ctx.afford(r);
     const c = el('button', `rnode ${st}${can ? ' can' : ''}${r.id.startsWith('f_s') ? ' key' : ''}`);
@@ -620,9 +637,9 @@ export class ResearchPanel {
     return c;
   }
   render() {
-    const sc = this.ctx.science();
-    const done = RESEARCH.filter((r) => this.ctx.state(r) === 'done').length;
-    const head = el('div', 'panel-head', `<h2>Исследования</h2><span class="sci-tot">$ ${this.ctx.money().toLocaleString('ru-RU')} · ${(Object.keys(SCI_NAMES) as Sci[]).filter((k) => k === 'basic' || sc[k] > 0).map((k) => `<b class="s-${k}">${SCI_NAMES[k]}: ${Math.floor(sc[k])}</b>`).join(' · ')} · изучено ${done}/${RESEARCH.length}</span>`);
+    this.sig = this.sigNow();
+    const top = this.root.scrollTop, inFocus = document.activeElement?.classList.contains('rsearch');
+    const head = el('div', 'panel-head', `<h2>Исследования</h2><span class="sci-tot">${this.totals()}</span>`);
     const x = el('button', 'x', '✕'); x.onclick = () => this.ctx.close(); head.append(x);
     // вкладки: эпохи и ветки технологий — двумя рядами
     const tabRow = (label: string, list: [Era, string][]) => {
@@ -662,5 +679,7 @@ export class ResearchPanel {
     const isBranch = ERAS.findIndex(([e]) => e === this.era) >= ERA_COUNT;
     const note = el('p', 'panel-note', this.era === 'final' && !this.q ? 'Пять ключей этой вкладки открывают стадии ускорителя «Оверклок»: пока ключ не изучен, стадия не принимает материалы. Ключи требуют вершин всех веток.' : isBranch && !this.q ? 'Колонки ветки — эпохи: пар, пар (механика), электричество, химия, комбинаты, современность, орбита, дальний космос. Каждый шаг даёт постоянный эффект (в конце описания) и ведёт к ключам финала.' : 'Очки науки производит Лаборатория: «Основы» — слиток железа + каменный блок, «Механика» — шестерня + пластина, «Электротехника» — катушка + изолятор. Подведите к лабораториям конвейеры, чтобы наука шла сама.');
     this.root.replaceChildren(head, tabRow('Эпохи', ERAS.slice(0, ERA_COUNT)), tabRow('Ветки', ERAS.slice(ERA_COUNT)), tools, body, note);
+    this.root.scrollTop = top; // покупка не сбрасывает прокрутку дерева
+    if (inFocus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   }
 }

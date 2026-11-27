@@ -2344,6 +2344,7 @@ export class Game {
     this.clockT = 0.25;
     if (this.panel.open) { if (this.panel.b && !this.factory.list.includes(this.panel.b)) this.closeUi(); else this.panel.update(); }
     this.marketPanel.update();
+    this.researchPanel.refresh();
     if (this.buildMenu.open) { /* деньги могли измениться */ }
     this.soldT += 0.25;
     this.updateQuest();

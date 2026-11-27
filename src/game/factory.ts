@@ -575,7 +575,7 @@ export class Factory {
     if (def.kind === 'vehicle') {
       if (def.vehicle === 'train') { const r = this.cells.get(Factory.key(x, z, 0)); return { ok: isRail(r), reason: isRail(r) ? '' : 'Паровоз ставится на рельсы', y: r?.y ?? maxY, minY, ore: null, oreN: 0 }; }
       let why = '';
-      for (let j = 0; j < d && !why; j++) for (let i = 0; i < w && !why; i++) { if (this.cells.has(Factory.key(x + i, z + j, 0))) why = 'Место занято'; else if (this.env.heightAt(x + i + 0.5, z + j + 0.5) < this.env.waterLevel) why = 'В воде'; }
+      for (let j = 0; j < d && !why; j++) for (let i = 0; i < w && !why; i++) { const o = this.cells.get(Factory.key(x + i, z + j, 0)); if (o && !(o.def.driveIn && this.walkable(o, x + i, z + j))) why = o.def.driveIn ? 'На островок нельзя — ставьте на полосу' : 'Место занято'; else if (this.env.heightAt(x + i + 0.5, z + j + 0.5) < this.env.waterLevel) why = 'В воде'; }
       return { ok: !why, reason: why, y: maxY, minY, ore: null, oreN: 0 };
     }
     if (def.kind === 'floor') {

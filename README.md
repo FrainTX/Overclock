@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="версия" src="https://img.shields.io/badge/версия-0.21.0-ffb23e?style=flat-square">
+  <img alt="версия" src="https://img.shields.io/badge/версия-0.21.1-ffb23e?style=flat-square">
   <img alt="исследований" src="https://img.shields.io/badge/исследований-1006-7fd4ff?style=flat-square">
   <img alt="построек" src="https://img.shields.io/badge/построек-218-7fd4ff?style=flat-square">
   <img alt="лицензия" src="https://img.shields.io/badge/лицензия-source--available-d0641e?style=flat-square">
@@ -96,4 +96,6 @@ pull request'ов. **Нельзя**: распространять или про�
 [LICENSE.md](LICENSE.md), об авторстве — в [NOTICE.md](NOTICE.md), сторонние компоненты — в
 [THIRD_PARTY.md](THIRD_PARTY.md).
 
-<p align="center"><sub>OVERCLOCK · N1ks Studio · сделано на three.js</sub></p>
+Игра сделана N1ks Studio совместно с использованием [Claude](https://claude.ai) — ИИ-ассистента от Anthropic.
+
+<p align="center"><sub>OVERCLOCK · N1ks Studio · сделано на three.js совместно с Claude</sub></p>

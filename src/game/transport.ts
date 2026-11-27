@@ -32,6 +32,8 @@ export const VEHICLES: Record<string, VDef> = {
 };
 /** Скорость заправки, л/с. */
 export const PUMP_RATE = 24;
+/** Сколько литров в баке у новой машины с завода — хватит доехать до заправки (~2–3 км). */
+export const FACTORY_FILL = 25;
 
 type CarKindAll = VDef['kind'];
 export interface Car {
@@ -127,8 +129,8 @@ export class Transport {
       this.addTrain({ cx, cz, cargo: {}, target: 0 });
       return true;
     }
-    const yaw = rot * Math.PI / 2;
-    this.addCar({ type: kind, x, z, yaw, fuel: 0 });
+    const yaw = rot * Math.PI / 2, V = VEHICLES[kind];
+    this.addCar({ type: kind, x, z, yaw, fuel: V?.tank ? Math.min(V.tank, FACTORY_FILL) : 0 });   // с завода — немного топлива, чтобы доехать до заправки
     return true;
   }
   private addCar(d: { type: string; x: number; z: number; yaw: number; fuel: number; cargo?: Record<string, number>; target?: number }) {

@@ -8,7 +8,7 @@ export const MP_BASE = (() => {
   // переопределение адреса — только для локальной разработки и только на локальный сервер
   const local = /^(127\.0\.0\.1|localhost)$/;
   if (q && local.test(location.hostname)) { try { if (local.test(new URL(q).hostname)) return q.replace(/\/$/, ''); } catch { /* неверный адрес */ } }
-  if (/^https?:$/.test(location.protocol) && (/overclock\.guloxy\.com$/.test(location.hostname) || location.port === '8585')) return location.origin + '/mp';
+  if (/^https?:$/.test(location.protocol) && (/overclock\.(guloxy\.com|n1ks\.dev)$/.test(location.hostname) || location.port === '8585')) return location.origin + '/mp';
   return 'https://overclock.guloxy.com/mp';
 })();
 const KEY = 'overclock.mp.v1';

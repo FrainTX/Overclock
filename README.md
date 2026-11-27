@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://overclock.guloxy.com/play/"><b>▶ Играть в браузере</b></a> ·
   <a href="https://overclock.guloxy.com/#download">Скачать для Windows и Linux</a> ·
+  <a href="https://overclock.n1ks.dev/">Зеркало сайта</a> ·
   <a href="mods/README.md">Моды</a> ·
   <a href="docs/index.html">Описание проекта</a> ·
   <a href="LICENSE.md">Лицензия</a>
@@ -52,6 +53,12 @@ OVERCLOCK — игра о заводах в бесконечном трёхме�
 <td><img src="docs/img/big-chem.jpg" alt="Химический комбинат"></td>
 </tr>
 </table>
+
+## Где играть
+
+- Сайт: **[overclock.guloxy.com](https://overclock.guloxy.com)**
+- Зеркало на домене студии: **[overclock.n1ks.dev](https://overclock.n1ks.dev)** — тот же сайт, игра в браузере, загрузки и
+  мультиплеер (аккаунты и общие миры общие).
 
 ## Собрать и запустить
 

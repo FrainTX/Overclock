@@ -33,6 +33,8 @@ export class Hud {
   selected = 0;
   invOpen = false;
   onSelect: (i: number) => void = () => {};
+  /** Баки машин игрока (пакет «Автозаправка»): показываются в инвентаре. */
+  tanks: () => { name: string; fuel: number; tank: number; dist: number; drive: boolean }[] = () => [];
 
   constructor(parent: HTMLElement, private inv: Inventory) {
     const top = el('div', 'hud-top');
@@ -168,7 +170,16 @@ export class Hud {
       for (let i = HOTBAR; i < this.inv.slots.length; i++) grid.append(this.slotEl(i));
       const head = el('div', 'panel-head', `<h2>Инвентарь</h2><span>слоты ${this.inv.slots.filter(Boolean).length}/${this.inv.slots.length}</span>`);
       const note = el('p', 'panel-note', 'Нажмите на предмет, затем на другой слот, чтобы переместить. Большие объёмы удобнее возить конвейерами и хранить в ящиках — рюкзаки (исследования) добавляют слоты.');
-      this.invPanel.replaceChildren(head, grid, note);
+      const tk = this.tanks();
+      const tanks = el('div', 'inv-tanks');
+      if (tk.length) {
+        tanks.append(el('h3', '', 'Баки машин <small>— топливо в машинах, носить канистры не нужно</small>'));
+        for (const t of tk) {
+          const k = t.tank > 0 ? t.fuel / t.tank : 0;
+          tanks.append(el('div', 'inv-tank' + (k < 0.15 ? ' low' : ''), `<b>${t.name}</b><span class="tk-bar"><i style="width:${Math.round(k * 100)}%"></i></span><span class="tk-val">${Math.floor(t.fuel)}/${t.tank} л</span><small>${t.drive ? 'вы за рулём' : t.dist < 10 ? 'рядом' : `${Math.round(t.dist)} м`}</small>`));
+        }
+      }
+      this.invPanel.replaceChildren(head, grid, ...(tk.length ? [tanks] : []), note);
     }
     this.tooltip.classList.add('hidden');
   }

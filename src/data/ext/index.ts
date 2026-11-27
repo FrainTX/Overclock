@@ -10,7 +10,8 @@ import { PACK as ENERGY } from './energy';
 import { PACK as BUILD } from './build';
 import { PACK as TECH } from './tech';
 import { PACK as SPACE } from './space';
+import { PACK as AUTO } from './auto';
 
 /** Пакеты модов игроков: их собрал загрузчик (mods/loader.ts) до запуска игры. */
 const MODS = ((globalThis as unknown as { __OVERCLOCK_MODS?: ExtPack[] }).__OVERCLOCK_MODS ?? []);
-export const PACKS: ExtPack[] = [WORLD, PROD, CONTENT, CORE, EXPAND, ENERGY, BUILD, TECH, SPACE, ...MODS];
+export const PACKS: ExtPack[] = [WORLD, PROD, CONTENT, CORE, EXPAND, ENERGY, BUILD, TECH, SPACE, AUTO, ...MODS];

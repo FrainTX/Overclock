@@ -465,6 +465,7 @@ export class Game {
     this.weather.load(st?.weather);
     this.weather.onStrike = (x, z) => this.lightning(x, z);
     this.transport = new Transport(this.scene, this.factory.material, this.chunks, this.factory, { toast: (t, w) => this.hud.toast(t, undefined, w ? 'warn' : undefined), smoke: (x, y, z) => this.smoke(x, y, z, false) });
+    this.hud.tanks = () => this.transport.cars.filter((c) => VEHICLES[c.type]?.tank).map((c) => ({ name: VEHICLES[c.type].name, fuel: c.fuel, tank: VEHICLES[c.type].tank!, dist: Math.hypot(c.x - this.pos.x, c.z - this.pos.z), drive: c === this.transport.driving })).sort((a, b) => a.dist - b.dist);
     this.transport.load(st?.transport);
     this.flags = { ...(st?.flags ?? {}) };
     this.marketPanel = new MarketPanel(ui, {
@@ -1046,7 +1047,7 @@ export class Game {
         const pool = items ?? Object.values(ITEMS).filter((i) => i.fuel && i.id !== 'fuel_can').sort((a, b) => b.fuel! - a.fuel!).map((i) => i.id);
         for (const id of pool) if (this.inv.count(id) > 0) { this.inv.removeId(id, 1); return id === 'fuel_can' ? 30 : ITEMS[id].fuel ?? 0; }
         return 0;
-      }, lift);
+      }, lift, act && (K.has(k.sprint) || K.has('ShiftRight')));
       const V = VEHICLES[c.type], cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
       this.pos.set(c.x + V.seat[0] * cs + V.seat[2] * sn, c.y + V.seat[1] - 0.9, c.z - V.seat[0] * sn + V.seat[2] * cs);
       this.vel.set(0, 0, 0); this.grounded = true; this.swim = false;
@@ -1683,7 +1684,7 @@ export class Game {
       // пакет «Мир»: рядом тайник
       const c = this.sites.cacheNear(this.pos.x, this.pos.z);
       this.hud.setBuildHint(c ? `<b>${c.site.name}</b><span>${c.site.kind === 'meteor' ? 'обломок метеорита' : 'тайник'}</span><span class="bh-keys"><i>F</i> ${c.site.kind === 'meteor' ? 'отколоть' : 'обыскать'}</span>` : null);
-    } else this.hud.setBuildHint(null);
+    }   // за рулём подсказку ведёт updateDriveHint (раньше здесь её стирали каждый кадр — она мигала)
   }
   /** Пакет «Мир»: подсказка стройки бура/нефтевышки — чистота и остаток залежи под ней. */
   private oreHint(def: BDef, p?: { x: number; z: number; rot: number }): string {
@@ -1941,6 +1942,15 @@ export class Game {
     if (VEHICLES[c.type].fly) {   // дирижабль: высота и свои клавиши
       const alt = this.transport.altitude(c);
       this.hud.setBuildHint(`<b>${VEHICLES[c.type].name}</b><span>${kmh} км/ч</span><span>высота ${Math.max(0, Math.round(alt))} м</span><span>топливо ${Math.ceil(c.fuel)} с${c.fuel <= 0 ? ' — нет канистр, снижается' : ''}</span><span class="bh-keys"><i>W/S</i> газ · <i>A/D</i> руль · <i>Пробел</i> вверх · <i>Shift</i> вниз · <i>F</i> ${alt > 2.5 ? 'выйти — только у земли' : 'выйти'}</span>`);
+      return;
+    }
+    const V = VEHICLES[c.type];
+    if (V.tank) {   // машина с баком: шкала бака, заправка, нитро
+      const k = c.fuel / V.tank, pumping = (c.pumpT ?? 0) > performance.now() - 300;
+      if (pumping && (c.pumpRate ?? 0) > 0.1) this.flags.refuel = true;
+      if (kmh >= 300) this.flags.v300 = true;
+      const pump = pumping ? (c.pumpRate ?? 0) > 0.1 ? `<span class="bh-pump">⛽ заправка +${Math.round(c.pumpRate!)} л/с</span>` : `<span class="bh-pump warn">⛽ ${c.pumpNote}</span>` : '';
+      this.hud.setBuildHint(`<b>${V.name}</b><span>${kmh} км/ч${c.boost ? ' <em class="bh-nitro">НИТРО</em>' : ''}</span><span class="bh-tank${k < 0.15 ? ' low' : ''}"><i style="width:${Math.round(k * 100)}%"></i><u>бак ${Math.floor(c.fuel)}/${V.tank} л</u></span>${c.fuel <= 0 ? '<span class="bh-pump warn">бак пуст — заедьте на автозаправку</span>' : ''}${pump}<span class="bh-keys"><i>W/S</i> газ/тормоз · <i>A/D</i> руль · <i>Shift</i> нитро · <i>G</i> гудок · <i>F</i> выйти</span>`);
       return;
     }
     this.hud.setBuildHint(`<b>${VEHICLES[c.type].name}</b><span>${kmh} км/ч</span><span>топливо ${Math.ceil(c.fuel)} с${c.fuel <= 0 ? ' — нет топлива в инвентаре' : ''}</span><span class="bh-keys"><i>W/S</i> газ/тормоз · <i>A/D</i> руль · <i>G</i> гудок · <i>F</i> выйти</span>`);

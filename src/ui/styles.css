@@ -970,3 +970,22 @@ input[type="text"]:focus { box-shadow: 0 0 0 3px rgba(255, 178, 62, 0.18); }
 .mod-tools { flex-wrap: wrap; }
 .mod-ex { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--dim); margin-top: 12px; }
 .mod-ex a { color: #ffd27a; text-decoration: none; border-bottom: 1px dashed rgba(255, 210, 122, 0.5); }
+
+/* 0.21: машины с баком — шкала бака за рулём и «Баки машин» в инвентаре */
+.bh-tank { position: relative; display: inline-block; width: 150px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); overflow: hidden; vertical-align: middle; }
+.bh-tank i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #d88a2a, #f2c14a); border-radius: 9px; transition: width 0.25s; }
+.bh-tank u { position: relative; text-decoration: none; font-size: 11.5px; line-height: 18px; padding-left: 9px; color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.bh-tank.low i { background: linear-gradient(90deg, #b8302a, #e8604a); animation: tankLow 0.9s ease-in-out infinite alternate; }
+@keyframes tankLow { from { opacity: 0.55; } to { opacity: 1; } }
+.bh-pump { color: #8fe0ff; font-size: 12.5px; }
+.bh-pump.warn { color: #ffcf6a; }
+.bh-nitro { font-style: normal; font-weight: 800; letter-spacing: 0.08em; font-size: 11px; color: #0b1a24; background: linear-gradient(90deg, #5fd8ff, #b8f0ff); padding: 1px 6px; border-radius: 6px; margin-left: 6px; box-shadow: 0 0 12px rgba(95, 216, 255, 0.6); }
+.inv-tanks { margin: 12px auto 0; max-width: 520px; display: grid; gap: 6px; }
+.inv-tanks h3 { margin: 0 0 2px; font-size: 13px; font-weight: 700; }
+.inv-tanks h3 small { font-weight: 400; opacity: 0.65; }
+.inv-tank { display: grid; grid-template-columns: 1fr 160px 76px 70px; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.05); font-size: 12.5px; }
+.inv-tank .tk-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.inv-tank .tk-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #d88a2a, #f2c14a); }
+.inv-tank.low .tk-bar i { background: linear-gradient(90deg, #b8302a, #e8604a); }
+.inv-tank .tk-val { font-variant-numeric: tabular-nums; text-align: right; }
+.inv-tank small { opacity: 0.6; text-align: right; }

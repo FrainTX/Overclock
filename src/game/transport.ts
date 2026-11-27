@@ -5,25 +5,42 @@ import * as THREE from 'three';
 import { GeoBuilder } from '../render/geo';
 import { carModel, carParts, trainModel, wheel, wheelPos, wheelR, DIRS } from '../data/buildings';
 import { airshipModel, airshipProp } from '../data/ext/prod/airship';
+import { isSuper, superBody, superParts, superWheel, superWheelPos, superWheelR } from '../data/ext/auto/cars';
 import { WATER_LEVEL } from '../world/gen';
 import type { ChunkManager } from '../world/chunks';
 import { type Factory, type Bld, sum, STORE_CAP, isRail } from './factory';
 import { ITEMS } from '../data/items';
 import { audio } from '../audio/audio';
 
-export interface VDef { name: string; speed: number; accel: number; turn: number; fuelItems: string[] | null; fuelPer: number; seat: [number, number, number]; kind: 'steamcar' | 'jeep' | 'truck' | 'airship'; /** летает (дирижабль, пакет «Производство») */ fly?: boolean }
+export interface VDef {
+  name: string; speed: number; accel: number; turn: number; fuelItems: string[] | null; fuelPer: number; seat: [number, number, number]; kind: 'steamcar' | 'jeep' | 'truck' | 'airship' | 'sport' | 'hyper' | 'suv';
+  /** летает (дирижабль, пакет «Производство») */ fly?: boolean;
+  /** свой бак, л (пакет «Автозаправка»): топливо — жидкость из трубы через автозаправку, из инвентаря ничего не берётся; fuel — литры */ tank?: number;
+  /** расход на полном ходу, л/с */ burn?: number;
+  /** нитро (Shift): множитель скорости */ nitro?: number;
+  /** на какой подъём заезжает (м за 1.6 м) и вброд на какую глубину (м) */ climb?: number; wade?: number;
+}
 export const VEHICLES: Record<string, VDef> = {
   steamcar: { name: 'Паромобиль', speed: 13, accel: 6, turn: 1.6, fuelItems: null, fuelPer: 1.5, seat: [0, 1.15, -0.55], kind: 'steamcar' },
   jeep: { name: 'Джип', speed: 22, accel: 10, turn: 1.9, fuelItems: ['fuel_can'], fuelPer: 3, seat: [-0.3, 1.0, -0.35], kind: 'jeep' },
   airship: { name: 'Дирижабль', speed: 18, accel: 4, turn: 0.9, fuelItems: ['fuel_can'], fuelPer: 6, seat: [0, 0.75, 0.45], kind: 'airship', fly: true },
   truck: { name: 'Грузовик', speed: 11, accel: 5, turn: 1.4, fuelItems: null, fuelPer: 0, seat: [0, 1.4, 1.3], kind: 'truck' },
+  // пакет «Автозаправка» (0.21): машины с баком — заправляются на автозаправке, нитро на Shift
+  car_suv: { name: 'Внедорожник «Титан»', speed: 34, accel: 13, turn: 1.9, fuelItems: null, fuelPer: 0, seat: [-0.42, 0.78, 0.05], kind: 'suv', tank: 140, burn: 0.22, nitro: 1.25, climb: 3.4, wade: 1.7 },
+  car_sport: { name: 'Спорткар «Молния»', speed: 46, accel: 19, turn: 2.2, fuelItems: null, fuelPer: 0, seat: [-0.38, 0.16, -0.3], kind: 'sport', tank: 90, burn: 0.24, nitro: 1.3 },
+  car_hyper: { name: 'Гиперкар «Оверклок GT»', speed: 62, accel: 26, turn: 2.4, fuelItems: null, fuelPer: 0, seat: [-0.38, 0.14, -0.32], kind: 'hyper', tank: 120, burn: 0.3, nitro: 1.4 },
 };
+/** Скорость заправки, л/с. */
+export const PUMP_RATE = 24;
 
+type CarKindAll = VDef['kind'];
 export interface Car {
   id: number; type: string; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; speed: number; fuel: number;
   root: THREE.Group; wheels: THREE.Object3D[]; spin: number;
   /** дирижабль: вертикальная скорость; мультиплеер: до какого момента (performance.now) машиной правит другой игрок */
   vy?: number; remoteT?: number;
+  /** машина с баком: когда последний раз заправлялась (performance.now) и сколько л/с шло; включено ли нитро */
+  pumpT?: number; pumpRate?: number; boost?: boolean; pumpNote?: string;
   body: THREE.Group; steerP: THREE.Object3D[]; parts: Record<string, THREE.Object3D>;
   /** подвеска и рулёжка: наклоны кузова (пружины), угол колёс, прошлые скорость/курс, фаза двигателя */
   sp: number; spv: number; sr: number; srv: number; sy: number; syv: number; steer: number; steerIn: number | null; lastYaw: number; lastSpeed: number; ph: number; on: boolean;
@@ -57,7 +74,7 @@ export class Transport {
 
   // ───────── модели ─────────
   private carMesh(type: string) {
-    const kind = VEHICLES[type].kind, root = new THREE.Group(), body = new THREE.Group();
+    const kind = VEHICLES[type].kind as CarKindAll, root = new THREE.Group(), body = new THREE.Group();
     const mesh = (geo: THREE.BufferGeometry) => { const m = new THREE.Mesh(geo, this.mat); m.castShadow = true; return m; };
     if (kind === 'airship') {
       // дирижабль: оболочка с гондолой + винт на корме (крутится в placeCar)
@@ -66,10 +83,28 @@ export class Transport {
       this.scene.add(root);
       return { root, wheels: [] as THREE.Object3D[], body, steerP: [] as THREE.Object3D[], parts: { prop: inner } as Record<string, THREE.Object3D> };
     }
-    body.add(mesh(carModel(kind, false, false))); root.add(body);
+    if (isSuper(kind)) {
+      // машины с баком (пакет «Автозаправка»): свой кузов, руль и колёса
+      body.add(mesh(superBody(kind, false, false))); root.add(body);
+      const parts: Record<string, THREE.Object3D> = {};
+      for (const p of superParts(kind)) {
+        const g = new GeoBuilder(); p.draw(g, 0, 0, 0);
+        const piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(...p.at); if (p.tilt) piv.rotation.x = p.tilt;
+        inner.add(mesh(g.build())); piv.add(inner); body.add(piv); parts[p.id] = inner;
+      }
+      const wheels: THREE.Object3D[] = [], steerP: THREE.Object3D[] = [];
+      for (const [x, z] of superWheelPos(kind)) {
+        const g = new GeoBuilder(); superWheel(g, x >= 0 ? 1e-6 : -1e-6, 0, kind, 0);
+        const st = new THREE.Group(), piv = new THREE.Group(); st.position.set(x, superWheelR(kind), z); piv.add(mesh(g.build())); st.add(piv); root.add(st);
+        wheels.push(piv); if (z > 0) steerP.push(st);
+      }
+      this.scene.add(root);
+      return { root, wheels, body, steerP, parts };
+    }
+    body.add(mesh(carModel(kind as 'jeep', false, false))); root.add(body);
     // подвижные части кузова: у каждой свой шарнир в точке крепления
     const parts: Record<string, THREE.Object3D> = {};
-    for (const p of carParts(kind)) {
+    for (const p of carParts(kind as 'jeep')) {
       const g = new GeoBuilder(); p.draw(g, 0, 0, 0);
       const piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(...p.at); if (p.tilt) piv.rotation.x = p.tilt;
       inner.add(mesh(g.build())); piv.add(inner); body.add(piv); parts[p.id] = inner;
@@ -137,21 +172,27 @@ export class Transport {
     return [c.x + Math.cos(c.yaw) * 1.6, c.z - Math.sin(c.yaw) * 1.6];
   }
   /** Ход машины под управлением игрока. fuelTake — взять единицу топлива из инвентаря (вернёт секунды хода). */
-  drive(dt: number, throttle: number, steer: number, fuelTake: (items: string[] | null) => number, lift = 0): void {
+  drive(dt: number, throttle: number, steer: number, fuelTake: (items: string[] | null) => number, lift = 0, nitro = false): void {
     const c = this.driving!; const V = VEHICLES[c.type];
     if (V.fly) { this.fly(c, dt, throttle, steer, lift, fuelTake); return; }
-    if (c.fuel <= 0 && throttle !== 0) { const s = fuelTake(V.fuelItems); if (s > 0) c.fuel += s * V.fuelPer; }
+    if (!V.tank && c.fuel <= 0 && throttle !== 0) { const s = fuelTake(V.fuelItems); if (s > 0) c.fuel += s * V.fuelPer; }
     const can = c.fuel > 0;
-    const target = can ? throttle * (throttle > 0 ? V.speed : V.speed * 0.4) : 0;
-    c.speed += Math.sign(target - c.speed) * Math.min(Math.abs(target - c.speed), (throttle === 0 || Math.sign(throttle) !== Math.sign(c.speed) ? V.accel * 1.6 : V.accel) * dt);
-    if (Math.abs(c.speed) > 0.3) c.fuel = Math.max(0, c.fuel - dt * (0.3 + Math.abs(c.speed) / V.speed));
-    c.yaw += -steer * V.turn * dt * Math.max(-1, Math.min(1, c.speed / 5));
+    c.boost = !!V.nitro && nitro && can && throttle > 0;
+    const vmax = V.speed * (c.boost ? V.nitro! : 1), acc = V.accel * (c.boost ? 1.7 : 1);
+    const target = can ? throttle * (throttle > 0 ? vmax : V.speed * 0.4) : 0;
+    c.speed += Math.sign(target - c.speed) * Math.min(Math.abs(target - c.speed), (throttle === 0 || Math.sign(throttle) !== Math.sign(c.speed) ? acc * 1.6 : acc) * dt);
+    if (V.tank) { if (Math.abs(c.speed) > 0.3 || c.boost) c.fuel = Math.max(0, c.fuel - dt * V.burn! * (0.25 + Math.abs(c.speed) / V.speed) * (c.boost ? 2.5 : 1)); }
+    else if (Math.abs(c.speed) > 0.3) c.fuel = Math.max(0, c.fuel - dt * (0.3 + Math.abs(c.speed) / V.speed));
+    // на большой скорости руль острее не становится: радиус разворота растёт (иначе гиперкар крутится волчком)
+    const grip = V.tank ? 1 - 0.45 * Math.min(1, Math.abs(c.speed) / V.speed) : 1;
+    c.yaw += -steer * V.turn * grip * dt * Math.max(-1, Math.min(1, c.speed / 5));
     c.steerIn = steer;
     this.moveCar(c, dt);
     const load = Math.abs(c.speed) / V.speed, push = throttle !== 0 && can ? 1 : 0;
     this.engine?.set((c.type === 'steamcar' ? 0.18 : 0.14) + load * 0.22 + push * 0.08, (c.type === 'steamcar' ? 0.7 : 0.8) + load * (c.type === 'steamcar' ? 0.9 : 1.3) + push * 0.12);
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     if (c.type === 'steamcar') { if (Math.random() < dt * (2 + load * 9 + push * 4)) this.hooks.smoke(c.x + fx * 1.12, c.y + 2.35, c.z + fz * 1.12); }
+    else if (V.tank) { if (Math.random() < dt * (c.boost ? 14 : 0.3 + push * 1.5)) { const bz = V.kind === 'suv' ? -2.3 : V.kind === 'hyper' ? -2.42 : -2.18; this.hooks.smoke(c.x + fx * bz, c.y + 0.35, c.z + fz * bz); } }
     else if (Math.random() < dt * (0.6 + push * 5)) { const ex = c.type === 'truck' ? [0.78, 2.7, 0.72] : [-0.5, 0.4, -1.65]; this.hooks.smoke(c.x + fx * ex[2] + fz * ex[0], c.y + ex[1], c.z + fz * ex[2] - fx * ex[0]); }
   }
   /** Пол под дирижаблем: земля, вода, перекрытия, крыши построек. */
@@ -195,8 +236,9 @@ export class Transport {
     const ahead = Math.sign(c.speed) * 1.6;
     const px = nx + fx * ahead, pz = nz + fz * ahead;
     const hAhead = this.chunks.heightAt(px, pz);
-    const b = this.factory.at(px, pz, 0);
-    const blocked = (b && b.def.kind !== 'rail' && b.def.kind !== 'belt' && b.def.kind !== 'level' && b.def.kind !== 'pipe' && b.def.kind !== 'fpipe' && b.def.height > 0.4) || (c.type !== 'truck' && hAhead < WATER_LEVEL - 0.6) || hAhead - c.y > 2.2;
+    const b = this.factory.at(px, pz, 0), V = VEHICLES[c.type];
+    const driveIn = !!b?.def.driveIn && this.factory.walkable(b, Math.floor(px), Math.floor(pz));   // автозаправка: полосы под навесом проезжие
+    const blocked = (b && !driveIn && b.def.kind !== 'rail' && b.def.kind !== 'belt' && b.def.kind !== 'level' && b.def.kind !== 'pipe' && b.def.kind !== 'fpipe' && b.def.height > 0.4) || (c.type !== 'truck' && hAhead < WATER_LEVEL - (V?.wade ?? 0.6)) || hAhead - c.y > (V?.climb ?? 2.2);
     let hitTree = false;
     if (!blocked && c.type !== 'truck') this.chunks.forNear(px, pz, (ch) => { for (const n of ch.solid) if (Math.hypot(n.x - px, n.z - pz) < 0.8) hitTree = true; });
     if (blocked || hitTree) { if (Math.abs(c.speed) > 4) audio.play('hit', 0.5, c); c.speed *= -0.2; }
@@ -220,7 +262,7 @@ export class Transport {
       return;
     }
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
-    const h = (x: number, z: number) => Math.max(this.chunks.heightAt(x, z), WATER_LEVEL - 0.35, this.factory.floorAt(x, z, c.y + 0.6));
+    const h = (x: number, z: number) => { const p = this.factory.at(x, z, 0); return Math.max(this.chunks.heightAt(x, z), WATER_LEVEL - 0.35, this.factory.floorAt(x, z, c.y + 0.6), p?.def.driveIn ? p.y + 0.14 : -1e9); };
     const hf = h(c.x + fx * 1.1, c.z + fz * 1.1), hb = h(c.x - fx * 1.1, c.z - fz * 1.1), hl = h(c.x - rx * 0.7, c.z - rz * 0.7), hr = h(c.x + rx * 0.7, c.z + rz * 0.7);
     const ty = (hf + hb + hl + hr) / 4;
     c.y += (ty - c.y) * Math.min(1, dt * 12 + (dt === 0 ? 1 : 0));
@@ -228,7 +270,7 @@ export class Transport {
     c.roll += (Math.atan2(hr - hl, 1.4) - c.roll) * Math.min(1, dt * 8 + (dt === 0 ? 1 : 0));
     c.root.position.set(c.x, c.y, c.z);
     c.root.rotation.set(c.pitch, c.yaw, c.roll, 'YXZ');
-    c.spin += c.speed * dt / wheelR(c.type);
+    c.spin += c.speed * dt / (isSuper(VEHICLES[c.type].kind) ? superWheelR(VEHICLES[c.type].kind as 'sport') : wheelR(c.type));
     for (const w of c.wheels) w.rotation.x = c.spin;
     if (dt <= 0) return;
     // рулёжка: у машины игрока — от клавиш, у остальных — по скорости поворота
@@ -493,6 +535,7 @@ export class Transport {
     this.px = px; this.pz = pz;
     this.sync -= dt; if (this.sync <= 0) { this.sync = 1; this.syncDrones(); }
     const now = performance.now();
+    for (const c of this.cars) this.refuel(c, dt, now);
     for (const c of this.cars) {
       if (c === this.driving || (c.remoteT ?? 0) > now) continue;   // своей машиной или машиной другого игрока не двигаем
       if (c.remoteT) { c.remoteT = undefined; c.on = false; c.speed = 0; }   // другой игрок вышел
@@ -517,11 +560,24 @@ export class Transport {
     this.tickPneumo(dt);
   }
 
+  /** Автозаправка: машина с баком стоит на её площадке — топливо из трубопроводной сети станции течёт в бак. */
+  private refuel(c: Car, dt: number, now: number) {
+    const V = VEHICLES[c.type]; if (!V?.tank) return;
+    const b = this.factory.at(c.x, c.z, 0);
+    if (!b?.def.fuelStation) { c.pumpRate = 0; return; }
+    if (c.fuel >= V.tank - 0.01) { c.pumpRate = 0; c.pumpNote = 'бак полный'; c.pumpT = now; return; }
+    if (Math.abs(c.speed) > 1.5) { c.pumpRate = 0; c.pumpNote = 'остановитесь у колонки'; c.pumpT = now; return; }
+    const n = b.fnet, want = Math.min(PUMP_RATE * dt, V.tank - c.fuel);
+    const got = n && n.fluid === 'fuel' ? this.factory.pull(n, 'fuel', want) : 0;
+    c.pumpT = now; c.pumpRate = dt > 0 ? got / dt : 0;
+    c.pumpNote = got > 0 ? '' : !n || n.amt <= 0.01 ? 'в цистернах станции пусто — подведите трубу с топливом' : n.fluid !== 'fuel' ? `в трубе не топливо (${n.fluid}) — нужен дизель с НПЗ` : 'нет топлива';
+    if (got > 0) { c.fuel += got; if (c.fuel >= V.tank - 0.01 && c === this.driving) { c.fuel = V.tank; audio.play('coin', 0.4); this.hooks.toast('Бак полный — можно ехать'); } }
+  }
   /** Подпись для наведения курсора. */
   hoverInfo(o: THREE.Vector3, dir: THREE.Vector3): { name: string; note: string; car?: Car } | null {
     const v = new THREE.Vector3();
     const test = (x: number, y: number, z: number, r: number) => { v.set(x - o.x, y - o.y, z - o.z); const t = v.dot(dir); return t > 0 && t < 80 && v.lengthSq() - t * t < r * r; };
-    for (const c of this.cars) if (test(c.x, c.y + 1, c.z, 1.6)) return c.type === 'truck' ? { name: 'Грузовик', note: c.status ?? '' } : { name: VEHICLES[c.type].name, note: c === this.driving ? '' : `F — сесть · топливо ${Math.ceil(c.fuel)} с`, car: c };
+    for (const c of this.cars) if (test(c.x, c.y + 1, c.z, 1.6)) return c.type === 'truck' ? { name: 'Грузовик', note: c.status ?? '' } : { name: VEHICLES[c.type].name, note: c === this.driving ? '' : VEHICLES[c.type].tank ? `F — сесть · бак ${Math.floor(c.fuel)}/${VEHICLES[c.type].tank} л` : `F — сесть · топливо ${Math.ceil(c.fuel)} с`, car: c };
     for (const t of this.trains) { const m = t.meshes[0].position; if (test(m.x, m.y + 1, m.z, 1.5)) return { name: 'Паровоз', note: t.status }; }
     return null;
   }

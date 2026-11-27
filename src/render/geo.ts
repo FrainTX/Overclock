@@ -223,6 +223,28 @@ export class GeoBuilder {
     return this;
   }
 
+  /** Корпус-«выдавка» (кузова машин): замкнутый выпуклый профиль точек [z, y, полуширина] против часовой стрелки
+   *  (z вправо, y вверх — снизу спереди вверх, по крыше назад, вниз по корме), поперёк — x. Полуширина у каждой точки
+   *  своя: так получаются завал боковин и сужение к носу. (x, y, z) — сдвиг всего профиля. */
+  hull(x: number, y: number, z: number, prof: [number, number, number][], hex: number, o: { shade?: number } = {}): this {
+    const s = o.shade ?? 1, n = prof.length;
+    const P = (i: number, side: number) => { const [pz, py, hw] = prof[(i + n) % n]; return [x + side * hw, y + py, z + pz]; };
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, dz = prof[j][0] - prof[i][0], dy = prof[j][1] - prof[i][1], L = Math.hypot(dz, dy) || 1, ny = -dz / L;
+      this.quad(P(i, -1), P(i, 1), P(j, 1), P(j, -1), hex, s * (ny >= 0 ? 0.94 + 0.12 * ny : 0.94 + 0.24 * ny));
+    }
+    _c.setHex(hex); this.mcur = matClass(hex);
+    const uv = (p: number[]) => [p[2] * TEX_SCALE, p[1] * TEX_SCALE];
+    for (const side of [1, -1]) {
+      const k = s * (side > 0 ? 0.96 : 0.88), r = _c.r * k, g = _c.g * k, b = _c.b * k, a = P(0, side);
+      for (let i = 1; i < n - 1; i++) {
+        const p = P(i, side), q = P(i + 1, side);
+        if (side > 0) this.tri(a, q, p, r, g, b, uv(a), uv(q), uv(p)); else this.tri(a, p, q, r, g, b, uv(a), uv(p), uv(q));
+      }
+    }
+    return this;
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));

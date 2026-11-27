@@ -367,7 +367,11 @@ export class MachinePanel {
       sec('Трубопроводная сеть', n ? `<div class="m-stats"><span>Жидкость <b>${n.fluid && n.amt > 0.01 ? FLUIDS[n.fluid].name : 'пусто'}</b></span><span>Заполнено <b>${Math.round(n.amt)} / ${n.cap}</b> л</span><span>Элементов <b>${n.members.length}</b></span></div>` : '');
       if (n) body.append(el('div', 'm-prog', `<div class="m-prog-fill" style="width:${(n.amt / Math.max(1, n.cap)) * 100}%;background:#${FLUIDS[n.fluid ?? 'water'].color.toString(16).padStart(6, '0')}"></div>`));
       const d = el('button', 'btn small danger', 'Слить всю сеть'); d.onclick = () => this.ctx.drain(b); body.append(d);
-      body.append(el('p', 'panel-note', 'В одной сети может быть только одна жидкость. Если сеть «загрязнена» не той жидкостью — слейте её. Цистерна хранит 4000 л, труба — 50 л.'));
+      if (def.fuelStation) {   // пакет «Автозаправка»
+        const ok = !!n && n.fluid === 'fuel' && n.amt > 0.01, fills = ok ? Math.floor(n!.amt / 120) : 0;
+        sec('Колонки', `<div class="m-stats"><span>Топливо <b>${ok ? 'есть' : n && n.amt > 0.01 ? `не то: ${FLUIDS[n.fluid!]?.name ?? n.fluid}` : 'нет'}</b></span><span>Подача <b>24 л/с</b></span><span>Полных баков гиперкара <b>${fills}</b></span></div>`);
+        body.append(el('p', 'panel-note', ok ? 'Заезжайте под навес по любой полосе и остановитесь — бак «Титана», «Молнии» или «Оверклок GT» наполнится сам.' : n && n.amt > 0.01 ? 'В сети станции не топливо — заправка не работает. Слейте сеть и подведите трубу от НПЗ (дизель).' : 'Подведите к любому краю площадки трубу с топливом (дизель с НПЗ). Станция хранит 3000 л.'));
+      } else body.append(el('p', 'panel-note', 'В одной сети может быть только одна жидкость. Если сеть «загрязнена» не той жидкостью — слейте её. Цистерна хранит 4000 л, труба — 50 л.'));
     } else if (def.kind === 'pump' && def.recover === 'gas') {
       const n = this.ctx.factory.outNet(b), src = this.ctx.factory.hotNear(b, TOP_GAS);
       sec('Газоочистка', `<div class="m-stats"><span>Источников <b>${src.filter((q) => q.working).length}/${src.length}</b></span><span>Газ <b>${src.filter((q) => q.working).reduce((a, q) => a + TOP_GAS[q.def.id], 0)} л/с</b></span><span>Сеть <b>${n ? `${Math.round(n.amt)}/${n.cap} л` : 'не подключена'}</b></span></div>`);

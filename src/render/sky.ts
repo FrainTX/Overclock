@@ -1,6 +1,7 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Небо, солнце/луна, звёзды, смена дня и ночи, вода.
 import * as THREE from 'three';
+import { makeWaterMaterial } from '@n1ks/engine';
 import { makeDiscTex, makeWaterTex } from './textures';
 import { clamp, mulberry32 } from '../core/util';
 import { WATER_LEVEL } from '../world/gen';
@@ -44,29 +45,6 @@ void main() {
 `;
 
 /** Вода: волны (рельеф по шуму, бегущий), отражение неба и блики солнца, глубокий сине-зелёный цвет. */
-function makeWaterMaterial(U: { uTime: { value: number } }): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color: 0x1f6488, roughness: 0.14, metalness: 0.0, transparent: true, opacity: 0.88 });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform float uTime;
-float wh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float wn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(wh(i), wh(i + vec2(1, 0)), u.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), u.x), u.y); }
-float waves(vec2 p) { return wn(p * 0.35 + vec2(uTime * 0.12, uTime * 0.05)) * 0.6 + wn(p * 0.9 - vec2(uTime * 0.1, -uTime * 0.16)) * 0.3 + wn(p * 2.3 + vec2(uTime * 0.3, uTime * 0.21)) * 0.1; }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{ float e = 0.15, h0 = waves(vWP.xz); vec3 g = vec3(waves(vWP.xz + vec2(e, 0.0)) - h0, 0.0, waves(vWP.xz + vec2(0.0, e)) - h0) / e;
-  vec3 wn = normalize(vec3(-g.x * 0.35, 1.0, -g.z * 0.35));
-  normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb *= 0.85 + 0.3 * waves(vWP.xz * 0.5);`);
-  };
-  m.customProgramCacheKey = () => 'oc-water';
-  return m;
-}
-
 interface Key { t: number; top: number; hor: number; sun: number; sunI: number; amb: number }
 // t: 0 = полночь, 0.25 = рассвет, 0.5 = полдень, 0.75 = закат
 const KEYS: Key[] = [
@@ -91,8 +69,8 @@ export class Sky {
   private moonSprite: THREE.Sprite;
   private water: THREE.Mesh;
   private waterTex: THREE.Texture;
-  private waterMat: THREE.MeshStandardMaterial;
-  private waterU = { uTime: { value: 0 } };
+  private waterMat: ReturnType<typeof makeWaterMaterial>;
+  private waterU!: { uTime: { value: number } };
   /** Отражения в воде (та же карта, что у металла построек). */
   setWaterEnv(tex: THREE.Texture, k: number) { if (this.waterMat.envMap !== tex) { this.waterMat.envMap = tex; this.waterMat.needsUpdate = true; } this.waterMat.envMapIntensity = k; }
   readonly fog = new THREE.Fog(0xb4dcf8, 80, 200);
@@ -141,7 +119,8 @@ export class Sky {
 
     this.waterTex = makeWaterTex();
     this.waterTex.repeat.set(300, 300);
-    this.waterMat = makeWaterMaterial(this.waterU);
+    this.waterMat = makeWaterMaterial({ deep: 0x0b3a5a, shallow: 0x2b9aa8, foam: 0.55, scale: 14 }); // N1ks Engine: волны, Френель, пена
+    this.waterU = this.waterMat.uniforms;
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), this.waterMat);
     this.water.position.y = WATER_LEVEL - 0.08;
     this.water.receiveShadow = true;

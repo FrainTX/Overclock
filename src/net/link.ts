@@ -4,7 +4,7 @@
 // рассылает снимок завода. Остальные считают мир у себя для плавности, а строительство, разборку,
 // вырубку и правку машин отправляют всем сразу. Инвентарь у каждого свой.
 import * as THREE from 'three';
-import { sharedBldMat } from '../render/bldmat';
+import { sharedCharMat } from '../render/bldmat';
 import { Character, DEFAULT_LOOK, normLook, type Look } from '../render/character';
 import { RESEARCH_BY_ID } from '../data/research';
 import { Factory, type Bld } from '../game/factory';
@@ -13,6 +13,7 @@ import { el } from '../ui/hud';
 import { audio } from '../audio/audio';
 import { MpSession, type Hello } from './mp';
 import { settings } from '../core/settings';
+import { Schedule, angleDelta } from '@n1ks/engine';
 
 type Row = [string, number, number, number, Record<string, any>];
 /** car: [номер машины, x, z, курс, высота] — высоту (5-й элемент) читают только новые клиенты (дирижабль, пакет «Производство»). */
@@ -35,7 +36,9 @@ export class MpLink {
   private avatars = new Map<string, Avatar>();
   private names = new Map<string, string>();
   private hostId: string;
-  private tPos = 0; private tS = 0; private tF = 0; private tT = 0; private tSave = 0; private tMe = 0; private tRow = 0; private nS = 0;
+  /** N1ks Engine: периодические отправки (поза, существа, окно машины, снимки хоста, личные данные). */
+  private sched = new Schedule();
+  private tSave = 0; private nS = 0;
   private playT = 0;
   private tool: string | null = null;
   private chatBox = el('div', 'mp-chat');
@@ -45,12 +48,13 @@ export class MpLink {
   private off: (() => void)[] = [];
   private worldId: string;
   private lostEl: HTMLElement | null = null;
-  private tC = 0; private hadCre = false;
+  private hadCre = false;
 
   constructor(private g: any, private s: MpSession, hello: Hello) {
     this.worldId = hello.world.id;
     this.host = hello.host; this.me = hello.you; this.hostId = hello.hostId ?? hello.you.id;
     this.mBase = g.money;
+    this.initSchedule();
     this.names.set(this.me.id, this.me.name);
     this.hook();
     for (const p of hello.players) { this.addAvatar(p.id, p.name, p.look as Look); if (p.pos) this.pose(p.id, p.pos as Pose); }
@@ -298,7 +302,7 @@ export class MpLink {
   private addAvatar(id: string, name: string, look: Look | null) {
     this.names.set(id, name);
     if (this.avatars.has(id)) return;
-    const ch = new Character(sharedBldMat(2), normLook(look ?? DEFAULT_LOOK));
+    const ch = new Character(sharedCharMat(), normLook(look ?? DEFAULT_LOOK));
     ch.root.visible = false;
     this.g.scene.add(ch.root);
     const tag = el('div', 'mp-tag'); tag.textContent = name;
@@ -325,45 +329,42 @@ export class MpLink {
     const d = g.money - this.mBase; this.mBase = g.money;
     this.pending.push({ s: ++this.seq, d }); this.op({ t: 'money', s: this.seq, d });
   }
-  private lastT = performance.now();
-  update(dt: number) {
-    const g = this.g, now = performance.now(), rt = Math.min(5, (now - this.lastT) / 1000); this.lastT = now;
-    // деньги: всё, что игрок потратил или заработал сам, отправляем хосту
-    this.flushMoney();
-    this.playT += rt;
-    this.tPos -= rt;
-    if (this.tPos <= 0) {
-      this.tPos = 0.1;
+  /** Что и как часто отправлять. Реальное время, а не кадры: пауза кадров не сбивает частоту. */
+  private initSchedule() {
+    const g = this.g, S = this.sched;
+    S.every(0.1, () => {
       const tr = g.transport, car = tr.driving;
       const p: Pose = { x: +g.pos.x.toFixed(2), y: +g.pos.y.toFixed(2), z: +g.pos.z.toFixed(2), f: +g.facing.toFixed(2), sp: +Math.hypot(g.vel.x, g.vel.z).toFixed(2), tool: this.tool };
       if (!g.grounded && !g.swim) p.air = 1;
       if (g.swim) p.sw = 1;
       if (car) { p.sit = 1; p.car = [tr.cars.indexOf(car), +car.x.toFixed(2), +car.z.toFixed(2), +car.yaw.toFixed(3), +car.y.toFixed(2)]; }
       this.s.send({ t: 'pos', p });
-    }
-    // окно машины открыто — эта постройка «наша», шлём её состояние
+    });
     // свои существа — остальным игрокам (5 раз в секунду)
-    this.tC -= rt;
-    if (this.tC <= 0) { this.tC = 0.2; const l = g.creatures.snapshot(); if (l.length || this.hadCre) { this.op({ t: 'cre', l }); this.hadCre = l.length > 0; } }
-    this.tRow -= rt;
-    if (this.tRow <= 0) { this.tRow = 0.35; const b = g.panel.b as Bld | null; if (b && !b.town && !this.host) this.sendRow(b); }
-    if (this.host) {
-      this.tS -= rt; this.tF -= rt; this.tT -= rt; this.tSave -= rt;
-      if (this.tS <= 0) {
-        this.tS = 1; this.nS++;
-        this.s.send({ t: 'sync', k: 's', d: {
-          money: g.money, ack: this.ack, research: [...g.research], science: g.science, sat: g.factory.sat, time: g.time, day: g.day,
-          quest: g.questI, flags: g.flags, contracts: g.contracts, wx: g.weather.save(), chal: g.chal, stats: this.nS % 3 === 0 ? g.stats : undefined, m5: this.nS % 10 === 0 ? g.market.save() : undefined,
-          found: [...g.found], dep: this.nS % 5 === 0 ? g.deposits.save() : undefined, // пакет «Мир»
-        } });
-      }
-      if (this.tF <= 0) { this.tF = 2; this.s.send({ t: 'sync', k: 'f', d: g.factory.serialize() }); }
-      if (this.tT <= 0) { this.tT = 3; this.s.send({ t: 'sync', k: 't', d: g.transport.save() }); }
-      if (this.tSave <= 0) this.saveNow();
-    } else {
-      this.tMe -= rt;
-      if (this.tMe <= 0) { this.tMe = 10; this.sendMe(); }
-    }
+    S.every(0.2, () => { const l = g.creatures.snapshot(); if (l.length || this.hadCre) { this.op({ t: 'cre', l }); this.hadCre = l.length > 0; } });
+    // окно машины открыто — эта постройка «наша», шлём её состояние
+    S.every(0.35, () => { const b = g.panel.b as Bld | null; if (b && !b.town && !this.host) this.sendRow(b); });
+    const host = () => this.host;
+    S.every(1, () => {
+      this.nS++;
+      this.s.send({ t: 'sync', k: 's', d: {
+        money: g.money, ack: this.ack, research: [...g.research], science: g.science, sat: g.factory.sat, time: g.time, day: g.day,
+        quest: g.questI, flags: g.flags, contracts: g.contracts, wx: g.weather.save(), chal: g.chal, stats: this.nS % 3 === 0 ? g.stats : undefined, m5: this.nS % 10 === 0 ? g.market.save() : undefined,
+        found: [...g.found], dep: this.nS % 5 === 0 ? g.deposits.save() : undefined, // пакет «Мир»
+      } });
+    }, { on: host });
+    S.every(2, () => this.s.send({ t: 'sync', k: 'f', d: g.factory.serialize() }), { on: host });
+    S.every(3, () => this.s.send({ t: 'sync', k: 't', d: g.transport.save() }), { on: host });
+    S.every(10, () => this.sendMe(), { on: () => !this.host });
+  }
+  private lastT = performance.now();
+  update(dt: number) {
+    const g = this.g, now = performance.now(), rt = Math.min(5, (now - this.lastT) / 1000); this.lastT = now;
+    // деньги: всё, что игрок потратил или заработал сам, отправляем хосту
+    this.flushMoney();
+    this.playT += rt;
+    this.sched.update(rt);
+    if (this.host) { this.tSave -= rt; if (this.tSave <= 0) this.saveNow(); }
     // другие игроки
     const cam = g.camera as THREE.PerspectiveCamera, W = g.renderer.domElement.clientWidth, H = g.renderer.domElement.clientHeight;
     for (const a of this.avatars.values()) {
@@ -371,7 +372,7 @@ export class MpLink {
       const k = Math.min(1, dt * 10);
       _v.set(p.x, p.y, p.z);
       if (a.cur.distanceTo(_v) > 12) a.cur.copy(_v); else a.cur.lerp(_v, k);
-      let df = p.f - a.f; df = Math.atan2(Math.sin(df), Math.cos(df)); a.f += df * k;
+      a.f += angleDelta(a.f, p.f) * k;
       if (p.car) this.followCar(p.car, dt);
       a.ch.sit = !!p.sit;
       a.ch.root.position.copy(a.cur); a.ch.root.rotation.set(0, a.f, 0);
@@ -388,7 +389,7 @@ export class MpLink {
     if (!car || car === tr.driving) return;
     const k = Math.min(1, dt * 8), x0 = car.x, z0 = car.z;
     if (Math.hypot(car.x - pc[1], car.z - pc[2]) > 12) { car.x = pc[1]; car.z = pc[2]; } else { car.x += (pc[1] - car.x) * k; car.z += (pc[2] - car.z) * k; }
-    let dy = pc[3] - car.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); car.yaw += dy * k;
+    car.yaw += angleDelta(car.yaw, pc[3]) * k;
     if (pc[4] !== undefined && VEHICLES[car.type]?.fly) car.y += (pc[4] - car.y) * k;
     if (dt > 0) car.speed = ((car.x - x0) * Math.sin(car.yaw) + (car.z - z0) * Math.cos(car.yaw)) / dt;
     car.on = true; car.remoteT = performance.now() + 1500;

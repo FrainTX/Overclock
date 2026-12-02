@@ -2,6 +2,8 @@
 // Фабрика: сетка построек, симуляция конвейеров/машин/паровых сетей, рендер через пулы инстансов.
 // Симуляция детерминирована и не зависит от рендера (в будущем — на сервере).
 import * as THREE from 'three';
+import { InstancePool as Pool, type InstanceHandle } from '@n1ks/engine';
+export { Pool };
 import { itemGeo, itemModelKind, ITEM_MODEL_KINDS } from '../render/itemModels';
 import { makeDetailTex } from '../render/textures';
 const ITEM_CAP = 2500;          // начальный размер пула предметов одного вида
@@ -42,7 +44,8 @@ export const MAX_LVL = 3;
 
 export interface BeltItem { id: string; p: number; pp: number }
 export type Shape = 'S' | 'L' | 'R';
-export interface Handle { pool: Pool; index: number }
+/** Место постройки в пуле экземпляров (N1ks Engine InstancePool). */
+export type Handle = InstanceHandle;
 export interface Net { sat: number; supply: number; demand: number; members: Bld[] }
 /** Электросеть. */
 export interface ENet { sat: number; supply: number; demand: number; stored: number; cap: number; members: Bld[] }
@@ -114,64 +117,6 @@ const add = (r: Record<string, number>, id: string, n: number) => { r[id] = (r[i
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler();
 const _ax = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const _yAxis = new THREE.Vector3(0, 1, 0), _xAxis = new THREE.Vector3(1, 0, 0), _zAxis = new THREE.Vector3(0, 0, 1);
-
-/** Пул инстансов одной геометрии. Растёт автоматически. */
-export class Pool {
-  mesh: THREE.InstancedMesh;
-  owners: Handle[] = [];
-  /** Состояние инстанса для шейдера построек (1 — работает: вибрация, свечение). */
-  private st: Float32Array;
-  constructor(private scene: THREE.Scene, private geo: THREE.BufferGeometry, private mat: THREE.Material, private shadow = true, cap = 16) {
-    this.st = new Float32Array(cap);
-    this.mesh = this.make(cap);
-  }
-  private make(cap: number) {
-    if (this.st.length < cap) { const n = new Float32Array(cap); n.set(this.st); this.st = n; }
-    this.geo.setAttribute('iState', new THREE.InstancedBufferAttribute(this.st, 1));
-    const m = new THREE.InstancedMesh(this.geo, this.mat, cap);
-    m.count = 0; m.frustumCulled = false; m.castShadow = this.shadow; m.receiveShadow = true;
-    this.scene.add(m);
-    return m;
-  }
-  add(mat: THREE.Matrix4): Handle {
-    if (this.owners.length >= this.mesh.instanceMatrix.count) {
-      const old = this.mesh, n = this.make(old.instanceMatrix.count * 2);
-      (n.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
-      this.scene.remove(old); old.dispose();
-      this.mesh = n;
-    }
-    const h: Handle = { pool: this, index: this.owners.length };
-    this.owners.push(h);
-    this.mesh.setMatrixAt(h.index, mat);
-    this.mesh.count = this.owners.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.setState(h, 0);
-    return h;
-  }
-  set(h: Handle, mat: THREE.Matrix4) { this.mesh.setMatrixAt(h.index, mat); this.mesh.instanceMatrix.needsUpdate = true; }
-  setState(h: Handle, v: number) {
-    if (this.st[h.index] === v) return;
-    this.st[h.index] = v; (this.geo.getAttribute('iState') as THREE.InstancedBufferAttribute).needsUpdate = true;
-  }
-  remove(h: Handle) {
-    const last = this.owners.length - 1;
-    if (h.index !== last) {
-      this.mesh.getMatrixAt(last, _m2);
-      this.mesh.setMatrixAt(h.index, _m2);
-      this.st[h.index] = this.st[last]; (this.geo.getAttribute('iState') as THREE.InstancedBufferAttribute).needsUpdate = true;
-      this.owners[h.index] = this.owners[last];
-      this.owners[h.index].index = h.index;
-    }
-    this.owners.pop();
-    this.mesh.count = this.owners.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-  setShadow(on: boolean) { this.shadow = on; this.mesh.castShadow = on; }
-  /** Сменить материал (качество графики). */
-  setMat(m: THREE.Material) { this.mat = m; this.mesh.material = m; }
-  get material() { return this.mat; }
-  dispose() { this.scene.remove(this.mesh); this.mesh.dispose(); this.geo.dispose(); }
-}
 
 // ── геометрия ленты ──
 /** Локальная траектория по ленте (поток в +z). t ∈ [0,1]. */

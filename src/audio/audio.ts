@@ -1,6 +1,8 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Звук: Web Audio. CC0-сэмплы из открытых источников + синтез как запасной вариант.
+import { CampfireAmbience, WindAmbience } from './ambience';
 import { settings } from '../core/settings';
+import { SoundEngine } from '@n1ks/engine';
 
 // CC0-сэмплы (public/sfx, источники — LICENSE.txt): имя → файлы. Для рубки и добычи — ровно один звук.
 const SAMPLES: Record<string, string[]> = {
@@ -40,102 +42,59 @@ const SAMPLES: Record<string, string[]> = {
 };
 /** Звуки без случайного разброса высоты (один «правильный» звук). */
 const STEADY = new Set(['chop', 'mine', 'treefall']);
+/** Шина звука по имени: интерфейс, интро, персонажи, окружение; остальное — эффекты. */
+const busOf = (n: string) => n.startsWith('ui_') || n === 'click' ? 'ui' : n.startsWith('i_') ? 'intro'
+  : /^(step_|land|splash|swim|grunt|hurt|eat|cloth|jump|swing)/.test(n) ? 'chars' : /^(rain|thunder|wind)/.test(n) ? 'amb' : 'sfx';
 
-class AudioSys {
-  private ctx: AudioContext | null = null;
-  private master!: GainNode;
-  /** Шина звуковых эффектов (музыка и тема идут мимо неё). */
-  private sfx!: GainNode;
-  private noiseBuf!: AudioBuffer;
-  private bufs = new Map<string, AudioBuffer[]>();
-  private listener = { x: 0, z: 0, yaw: 0 };
-  private loading: Promise<unknown> = Promise.resolve();
-
-  private loadSamples() {
-    const base = import.meta.env.BASE_URL + 'sfx/';
-    const jobs: Promise<unknown>[] = [];
-    for (const [name, files] of Object.entries(SAMPLES)) for (const f of files) {
-      jobs.push(fetch(base + f).then((r) => r.arrayBuffer()).then((a) => this.ctx!.decodeAudioData(a)).then((b) => {
-        const arr = this.bufs.get(name) ?? []; arr.push(b); this.bufs.set(name, arr);
-      }).catch(() => { /* нет файла — останется синтез */ }));
-    }
-    this.loading = Promise.all(jobs);
-  }
-  /** Дождаться загрузки сэмплов (не дольше ms). */
-  ready(ms = 2500) { return Promise.race([this.loading, new Promise((r) => setTimeout(r, ms))]); }
-  /** Зациклить сэмпл; возвращает функцию остановки с затуханием. */
-  loop(name: string, vol = 1, fadeIn = 0.3): (fade?: number) => void {
-    const arr = this.bufs.get(name);
-    if (!this.ctx || !arr?.length) return () => {};
-    const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = arr[0]; src.loop = true;
-    g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(vol, ctx.currentTime + fadeIn);
-    src.connect(g).connect(this.sfx); src.start();
-    return (fade = 0.4) => { const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); src.stop(t + fade + 0.05); };
-  }
-  /** Управляемый цикл: громкость/скорость меняются на ходу (двигатели, дождь). */
-  loopCtl(name: string): { set: (vol: number, rate?: number) => void; stop: () => void } {
-    const arr = this.bufs.get(name);
-    if (!this.ctx || !arr?.length) return { set: () => {}, stop: () => {} };
-    const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = arr[0]; src.loop = true; g.gain.value = 0;
-    src.connect(g).connect(this.sfx); src.start();
-    let stopped = false;
-    return {
-      set: (vol, rate = 1) => { if (stopped) return; const t = ctx.currentTime; g.gain.setTargetAtTime(Math.max(0, vol), t, 0.08); src.playbackRate.setTargetAtTime(Math.max(0.2, rate), t, 0.1); },
-      stop: () => { if (stopped) return; stopped = true; const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.1); src.stop(t + 0.6); },
-    };
-  }
-  setListener(x: number, z: number, yaw: number) { this.listener = { x, z, yaw }; }
-  /** Сыграть сэмпл. pos — мировая точка (затухание и панорама). Возвращает false, если сэмпл не загружен. */
-  play(name: string, vol = 1, pos?: { x: number; z: number }, rate = 1): boolean {
-    const arr = this.bufs.get(name);
-    if (!this.ctx || !arr?.length) return false;
-    let g = vol, pan = 0;
-    if (pos) {
-      const dx = pos.x - this.listener.x, dz = pos.z - this.listener.z, d = Math.hypot(dx, dz);
-      if (d > 40) return true;
-      g *= 1 / (1 + d * d * 0.012);
-      const ang = Math.atan2(dx, dz) - this.listener.yaw - Math.PI;
-      pan = Math.max(-1, Math.min(1, -Math.sin(ang) * Math.min(1, d / 4)));
-    }
-    const src = this.ctx.createBufferSource(), gn = this.ctx.createGain(), pn = this.ctx.createStereoPanner();
-    src.buffer = arr[Math.floor(Math.random() * arr.length)];
-    src.playbackRate.value = STEADY.has(name) || name.startsWith('i_') || name.startsWith('ui_') ? rate : rate * (0.92 + Math.random() * 0.16);
-    gn.gain.value = g; pn.pan.value = pan;
-    src.connect(gn).connect(pn).connect(this.sfx); src.start();
-    return true;
+class AudioSys extends SoundEngine {
+  // N1ks Engine (SoundEngine): AudioContext, шины, банк сэмплов, звук в мире, циклы. Здесь — звуки OVERCLOCK.
+  constructor() {
+    super({ base: import.meta.env.BASE_URL + 'sfx/', samples: SAMPLES, steady: (n) => STEADY.has(n) || n.startsWith('i_') || n.startsWith('ui_') });
   }
 
   /** Вызывать из обработчика жеста пользователя. */
-  unlock() {
-    if (!this.ctx) {
-      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
-      this.sfx = this.ctx.createGain(); this.sfx.connect(this.master);
-      const len = this.ctx.sampleRate;
-      this.noiseBuf = this.ctx.createBuffer(1, len, len);
-      const d = this.noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      this.loadSamples();
-      this.music.start(this.ctx, this.master);
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  override unlock() {
+    const first = !this.started;
+    super.unlock();
+    if (first && this.ctx) this.music.start(this.ctx, this.master);
     this.applyVolume();
   }
   readonly music = new Music();
-  applyVolume() { if (this.ctx) { this.master.gain.value = settings.volume; this.sfx.gain.value = settings.sfx; this.music.setVolume(settings.music); if (this.themeGain && this.themeOn) this.themeGain.gain.value = settings.music * 0.7; } }
+  applyVolume() {
+    if (!this.ctx) return;
+    this.setBusVolumes(settings.volume, settings.sfx);
+    this.setBus('ui', settings.volUi); this.setBus('amb', settings.volAmb); this.setBus('chars', settings.volChars);
+    this.setBus('intro', settings.volIntro); this.setBus('scene', settings.volScene * settings.volAmb);
+    this.music.setVolume(settings.music);
+    for (const [f, st] of this.streams) if (st.on) st.g.gain.value = this.streamVol(f) * st.vol;
+  }
+  /** Громкость дорожки: музыка интро — по настройке «Интро», остальные — «Музыка». */
+  private streamVol(file: string) { return file.startsWith('intro') ? settings.volIntro : settings.music; }
+  override play(name: string, vol = 1, pos?: { x: number; z: number }, rate = 1, out = busOf(name)) { return super.play(name, vol, pos, rate, out); }
+  override loopCtl(name: string, out = busOf(name)) { return super.loopCtl(name, out); }
 
-  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 0, delay = 0) {
+  // ── сцена меню: костёр и ветер ──
+  private fire: CampfireAmbience | null = null;
+  /** Звук костра в меню: включить/выключить с затуханием. */
+  campfire(on: boolean) {
+    if (!this.ctx) return;
+    if (on && !this.fire) { this.fire = new CampfireAmbience(this.ctx, this.bus('scene'), this.noiseBuf); this.applyVolume(); }
+    if (!this.fire) return;
+    this.fire.fade(on, on ? 2.5 : 1.2);
+    if (!on) { const f = this.fire; this.fire = null; setTimeout(() => f.dispose(), 1400); }
+  }
+  campfirePop(k: number) { this.fire?.pop(k); }
+  /** Ветер в игре (шина «Окружение»). */
+  wind(): WindAmbience | null { return this.ctx ? new WindAmbience(this.ctx, this.bus('amb'), this.noiseBuf) : null; }
+  campfireWind(k: number, gust: number) { this.fire?.setWind(k, gust); }
+
+  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 0, delay = 0, out = 'sfx') {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.sfx); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g).connect(this.bus(out)); o.start(t); o.stop(t + dur + 0.02);
   }
   private noise(dur: number, vol: number, freq: number, q = 1, type: BiquadFilterType = 'bandpass', delay = 0, sweep = 0) {
     if (!this.ctx) return;
@@ -147,9 +106,9 @@ class AudioSys {
     s.connect(f).connect(g).connect(this.sfx); s.start(t, Math.random()); s.stop(t + dur + 0.02);
   }
 
-  click() { if (!this.play('ui_click', 0.5, undefined, 1) && !this.play('click', 0.35)) this.tone(660, 0.05, 'square', 0.06); }
+  click() { if (!this.play('ui_click', 0.5, undefined, 1) && !this.play('click', 0.35)) this.tone(660, 0.05, 'square', 0.06, 0, 0, 'ui'); }
   private hoverT = 0;
-  hover() { const n = performance.now(); if (n - this.hoverT < 45) return; this.hoverT = n; if (!this.play('ui_hover', 0.22, undefined, 1)) this.tone(440, 0.03, 'square', 0.025); }
+  hover() { const n = performance.now(); if (n - this.hoverT < 45) return; this.hoverT = n; if (!this.play('ui_hover', 0.22, undefined, 1)) this.tone(440, 0.03, 'square', 0.025, 0, 0, 'ui'); }
   back() { if (!this.play('ui_back', 0.5, undefined, 1)) this.click(); }
   open() { if (!this.play('ui_open', 0.3, undefined, 1)) this.click(); }
   close() { if (!this.play('ui_close', 0.3, undefined, 1)) this.click(); }
@@ -161,20 +120,29 @@ class AudioSys {
   private themeGain: GainNode | null = null;
   private themeOn = false;
   /** Включить/выключить тему меню с плавным переходом; в игре звучит генеративная музыка. */
+  /** Музыкальная дорожка из файла (music/…): плавное включение и выключение, громкость — от настройки «Музыка». */
+  private streams = new Map<string, { el: HTMLAudioElement; g: GainNode; on: boolean; vol: number }>();
+  track(file: string, on: boolean, fade = 1.6, vol = 0.7, loop = true) {
+    if (!this.ctx) return;
+    let s = this.streams.get(file);
+    if (on && !s) {
+      const el = new Audio(import.meta.env.BASE_URL + 'music/' + file); el.loop = loop; el.preload = 'auto';
+      const g = this.ctx.createGain(); g.gain.value = 0;
+      try { this.ctx.createMediaElementSource(el).connect(g).connect(this.master); } catch { return; }
+      s = { el, g, on: false, vol }; this.streams.set(file, s);
+    }
+    if (!s) return;
+    s.on = on; s.vol = vol;
+    const t = this.ctx.currentTime, gg = s.g.gain;
+    gg.cancelScheduledValues(t); gg.setValueAtTime(gg.value, t); gg.linearRampToValueAtTime(on ? this.streamVol(file) * vol : 0, t + fade);
+    if (on) { if (s.el.paused) void s.el.play().catch(() => {}); }
+    else { const el = s.el, st = s; setTimeout(() => { if (!st.on) el.pause(); }, fade * 1000 + 100); }
+  }
+  /** Тема главного меню (зимняя, «Snow Theme», CC0). */
   theme(on: boolean, fade = 1.6) {
     if (!this.ctx) return;
     this.themeOn = on;
-    if (on && !this.themeEl) {
-      const a = new Audio(import.meta.env.BASE_URL + 'music/menu_theme.ogg'); a.loop = true; a.preload = 'auto';
-      this.themeGain = this.ctx.createGain(); this.themeGain.gain.value = 0;
-      try { this.ctx.createMediaElementSource(a).connect(this.themeGain).connect(this.master); } catch { return; }
-      this.themeEl = a;
-    }
-    if (!this.themeEl || !this.themeGain) return;
-    const t = this.ctx.currentTime, g = this.themeGain.gain;
-    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? settings.music * 0.7 : 0, t + fade);
-    if (on) void this.themeEl.play().catch(() => {});
-    else { const el = this.themeEl; setTimeout(() => { if (!this.themeOn) el.pause(); }, fade * 1000 + 100); }
+    this.track('menu_snow.ogg', on, fade, 0.75);
     this.music.duck(on, fade);
   }
   /** Шаг: surface — 'grass' | 'sand' | 'stone' | 'wood' | 'metal' | 'water'; power 0..1 (бег громче). */
@@ -209,7 +177,7 @@ class AudioSys {
   rocket(dist = 0) { const k = Math.max(0.08, 1 - dist / 500); this.noise(6, 0.45 * k, 140, 0.6, 'lowpass'); this.noise(3.5, 0.25 * k, 420, 0.8, 'bandpass', 0.2); this.tone(48, 5, 'sawtooth', 0.06 * k); }
   /** зуммер табло сигнализации пульта: два тона */
   buzzer() { this.tone(880, 0.16, 'square', 0.05); this.tone(660, 0.16, 'square', 0.05, 0, 0.18); }
-  deny() { if (!this.play('ui_error', 0.45, undefined, 1)) this.tone(160, 0.14, 'sawtooth', 0.08, -50); }
+  deny() { if (!this.play('ui_error', 0.45, undefined, 1)) this.tone(160, 0.14, 'sawtooth', 0.08, -50, 0, 'ui'); }
   eat() { if (!this.play('eat', 0.6)) { this.noise(0.08, 0.2, 1500, 1.5); this.noise(0.08, 0.2, 1200, 1.5, 'bandpass', 0.14); } }
   place(metal = false) { if (!this.play(metal ? 'placemetal' : 'place', 0.55)) { this.noise(0.12, 0.3, 700, 0.8, 'lowpass'); this.tone(220, 0.12, 'square', 0.08, -60); } }
   remove() { if (!this.play('remove', 0.6)) this.breakNode(); }

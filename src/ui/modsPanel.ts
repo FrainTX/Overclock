@@ -51,16 +51,17 @@ export function modsPanel(onBack: () => void): HTMLElement {
       inp.value = ''; render();
       if (bad.length) void uiAlert('Не установлено:\n' + bad.join('\n')); else if (done.length) { audio.confirm(); }
     };
-    const tools = el('div', 'panel-foot mod-tools');
+    const tools = el('div', 'mod-tools');
     const add = el('button', 'btn primary', '＋ Установить из файла'); add.onclick = () => inp.click();
-    const re = el('button', 'btn', '⟳ Перезапустить игру'); re.onclick = () => { location.search = ''; location.reload(); };
+    const re = el('button', 'btn', 'Перезапустить игру'); re.onclick = () => { location.search = ''; location.reload(); };
     const safe = el('button', 'btn ghost', safeMode() ? 'Запустить с модами' : 'Запустить без модов'); safe.onclick = () => { location.search = safeMode() ? '' : '?safe'; };
     const docs = el('button', 'btn ghost', 'Документация для авторов'); docs.onclick = () => window.open(DOCS, '_blank');
-    tools.append(add, re, safe, docs, inp);
+    tools.append(add, docs, inp);
     const ex = el('div', 'mod-ex', `<span>Примеры: </span><a href="mods/example-steel-pack.json" download>JSON: «Сталь и бетон»</a><a href="mods/example-windmill.js" download>JS: «Мельница»</a><a href="mods/overclock-mod.d.ts" download>типы API (.d.ts)</a>`);
     const warn = el('p', 'panel-note', 'Моды меняют игру по-настоящему: JS-моды выполняют свой код. Ставьте только моды авторов, которым доверяете. В мультиплеере у всех игроков должны быть одинаковые моды. Изменения вступают в силу после перезапуска игры.');
-    const back = el('button', 'btn ghost', '← Назад'); back.onclick = () => { audio.back(); onBack(); };
-    p.replaceChildren(head, list, tools, ex, warn, back);
+    const back = el('button', 'btn ghost', 'Назад'); back.onclick = () => { audio.back(); onBack(); };
+    const foot = el('div', 'panel-foot'); re.classList.add('primary'); foot.append(back, safe, re);
+    p.replaceChildren(head, list, tools, ex, warn, foot);
   };
   render();
   return p;

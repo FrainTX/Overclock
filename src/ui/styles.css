@@ -388,6 +388,8 @@ img { -webkit-user-drag: none; user-drag: none; }
 .nmodal { width: min(420px, calc(100vw - 32px)); background: var(--panel, #161a21); border: 1px solid var(--line2); border-radius: 14px; padding: 20px 22px 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
 .nmodal p { margin: 0 0 18px; line-height: 1.5; font-size: 15px; }
 .nmodal-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.nmodal-items { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 0 0 14px; }
+.nmodal-items .btn { justify-content: flex-start; text-align: left; width: 100%; }
 .nsel { position: relative; width: 250px; }
 .nsel-head { width: 100%; text-align: left; font: 500 15px var(--font); color: var(--text); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line2); border-radius: 9px; padding: 10px 34px 10px 12px; cursor: pointer; position: relative; }
 .nsel-head::after { content: ""; position: absolute; right: 13px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim); transform: translateY(-70%) rotate(45deg); transition: transform 0.12s; }

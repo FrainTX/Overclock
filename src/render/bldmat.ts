@@ -4,12 +4,15 @@
 // крашеные панели с потёртыми рёбрами. Рельеф (швы, фаски) — bump по производным, без текстур.
 // Пер-инстансное состояние iState: 1 — машина работает (вибрация, свечение огня/неона).
 import * as THREE from 'three';
+import { markShared } from '@n1ks/engine';
 
 /** Общие юниформы всех материалов построек. */
 export const BLD_U = {
   uTime: { value: 0 },
   /** Мокрые поверхности (дождь): 0..1. */
   uWet: { value: 0 },
+  /** Снежный покров на крышах и верхних гранях 0..1. */
+  uCover: { value: 0 },
 };
 
 const VERT_PARS = /* glsl */`
@@ -20,10 +23,16 @@ varying vec4 vSurf;
 varying float vMtl;
 varying float vState;
 varying vec3 vLoc;
+varying float vUpY;
 uniform float uTime;
 `;
 const VERT_MAIN = /* glsl */`
 vSurf = surf; vMtl = mtl; vState = iState; vLoc = position;
+{ vec3 n0 = objectNormal;
+#ifdef USE_INSTANCING
+  n0 = mat3(instanceMatrix) * n0;
+#endif
+  vUpY = normalize(mat3(modelMatrix) * n0).y; }
 #ifdef USE_INSTANCING
   // работающая машина мелко дрожит (камень/кирпич/бетон — нет); фаза — от положения постройки
   if (iState > 0.5 && mtl != 4.0 && mtl != 5.0 && mtl != 6.0) {
@@ -40,8 +49,10 @@ varying vec4 vSurf;
 varying float vMtl;
 varying float vState;
 varying vec3 vLoc;
+varying float vUpY;
 uniform float uTime;
 uniform float uWet;
+uniform float uCover;
 float ocH21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ocN(vec2 p) {
   vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -144,6 +155,12 @@ float ocRough = 0.6, ocMetal = 0.0, ocH = 0.0; vec3 ocEmis = vec3(0.0);
   ocH -= bev * (m < 12 ? 0.02 : 0.006);
   // мокро после дождя: темнее и глаже
   c *= 1.0 - uWet * 0.22; ocRough = mix(ocRough, ocRough * 0.35, uWet);
+#ifndef OC_NOCOVER
+  if (uCover > 0.001 && m != 12 && m != 14 && m != 10) {
+    float cov = uCover * smoothstep(0.6, 0.9, vUpY + (ocN(vLoc.xz * 7.0) - 0.5) * 0.25);
+    c = mix(c, vec3(0.88, 0.91, 0.96), cov); ocRough = mix(ocRough, 0.82, cov); ocMetal = mix(ocMetal, 0.0, cov); ocEmis *= 1.0 - cov;
+  }
+#endif
   diffuseColor.rgb = c;
 }
 `;
@@ -155,15 +172,18 @@ const FRAG_NORMAL = /* glsl */`
 `;
 
 const SHARED: Partial<Record<1 | 2, THREE.MeshStandardMaterial>> = {};
+let CHAR: THREE.MeshStandardMaterial | null = null;
+/** Материал персонажей: как у построек, но без снежного покрова (снег не лежит на людях). */
+export const sharedCharMat = () => (CHAR ??= markShared(makeBuildingMaterial(2, true)));
 /** Общий материал построек (заводы, города, руины, транспорт): одна программа шейдера и одна карта отражений на всех. */
-export const sharedBldMat = (q: 1 | 2) => (SHARED[q] ??= makeBuildingMaterial(q));
+export const sharedBldMat = (q: 1 | 2) => (SHARED[q] ??= markShared(makeBuildingMaterial(q))); // N1ks Engine: переживает смену мира
 
 /** Материал построек. q: 1 — фактуры без рельефа (средняя графика), 2 — фактуры + рельеф + доп. октава шума. */
-export function makeBuildingMaterial(q: 1 | 2): THREE.MeshStandardMaterial {
+export function makeBuildingMaterial(q: 1 | 2, noCover = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, metalness: 0 });
-  m.defines = { OC_Q: q };
+  m.defines = noCover ? { OC_Q: q, OC_NOCOVER: 1 } : { OC_Q: q };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = BLD_U.uTime; sh.uniforms.uWet = BLD_U.uWet;
+    sh.uniforms.uTime = BLD_U.uTime; sh.uniforms.uWet = BLD_U.uWet; sh.uniforms.uCover = BLD_U.uCover;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
@@ -175,7 +195,7 @@ export function makeBuildingMaterial(q: 1 | 2): THREE.MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ocEmis;');
   };
-  m.customProgramCacheKey = () => 'oc-bld-' + q;
+  m.customProgramCacheKey = () => 'oc-bld-' + q + (noCover ? '-nc' : '');
   return m;
 }
 

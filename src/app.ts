@@ -1,14 +1,16 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Точка входа: «нажмите, чтобы начать» → интро N1ks Studio → меню → игра.
-import * as THREE from 'three';
+import { createRenderer } from '@n1ks/engine';
 import './ui/styles.css';
-import { playIntro } from './ui/intro';
+import { playIntro } from './ui/intro/director';
 import { cipherEl } from './ui/cipher';
-import { Backdrop } from './ui/backdrop';
+import { MenuScene } from './menu3d/scene';
 import { Menu, PauseMenu } from './ui/menu';
 import { el } from './ui/hud';
 import { installNativeGuards } from './ui/native';
+import { applyUiPrefs } from './ui/prefs';
 installNativeGuards();
+applyUiPrefs();
 import { Game } from './game/game';
 import { audio } from './audio/audio';
 import type { WorldSave } from './save/db';
@@ -26,17 +28,15 @@ import { RESEARCH } from './data/research';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: curGfx().aa, // MSAA задаётся при создании контекста — смена после перезапуска
-  powerPreference: 'high-performance' });
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setClearColor(0x0b0908);
+// N1ks Engine: отрисовщик студии (sRGB, тени PCF). MSAA задаётся при создании контекста — смена после перезапуска.
+const renderer = createRenderer(canvas, { antialias: curGfx().aa, clearColor: 0x0b0908 });
 
 let game: Game | null = null;
-const backdrop = new Backdrop(ui); // живой фон интро и меню
-backdrop.stop();
+const backdrop = new MenuScene(renderer); // живой фон меню: ночной костёр с друзьями, на движке игры
+(window as unknown as { __menuScene: MenuScene }).__menuScene = backdrop;
 const menu = new Menu(ui, (w) => void startGame(w), (id) => void startMp(id));
 menu.setVisible(false);
+backdrop.onHeat = (k) => menu.setHeat(k);
 const pause = new PauseMenu(ui, {
   resume: () => game?.setPaused(false),
   exit: () => void exitGame(),
@@ -65,12 +65,13 @@ async function startGame(w: WorldSave, then?: () => void) {
   const loading = el('div', 'loading', '<div class="spinner"></div><span>Генерация мира…</span>');
   ui.append(loading);
   await new Promise((r) => setTimeout(r, 60)); // дать отрисоваться экрану загрузки
+  backdrop.stop(true); // сцена меню освобождает видеопамять до создания мира
   game = new Game(renderer, ui, w);
   game.onPause = (p) => pause.show(p);
   then?.();
   canvas.classList.add('on');
   (window as unknown as { __game: Game | null }).__game = game;
-  setTimeout(() => { loading.remove(); backdrop.stop(); }, 250);
+  setTimeout(() => { loading.remove(); }, 250);
 }
 // для тестов: выход и вход в мир без кликов по меню
 (window as unknown as { __app: unknown }).__app = { start: (w: WorldSave) => startGame(w), exit: () => exitGame() };
@@ -82,14 +83,14 @@ async function exitGame() {
   (window as unknown as { __game: Game | null }).__game = null;
   canvas.classList.remove('on');
   renderer.clear();
-  backdrop.start(); audio.theme(true);
+  backdrop.start(); audio.theme(settings.menuScene.music);
   menu.setVisible(true);
 }
 window.addEventListener('beforeunload', () => { void game?.save(); });
 
 // Стартовый экран нужен, чтобы браузер разрешил звук (требуется жест пользователя).
 const params = new URLSearchParams(location.search);
-const splash = el('div', 'splash', '<div class="splash-in"><div class="splash-cog"></div><div class="splash-logo">N1ks Studio</div><button class="btn primary splash-btn">Запустить игру</button><small>Нажмите, чтобы включить звук и начать</small></div>');
+const splash = el('div', 'splash', '<div class="splash-in"><div class="splash-mark"><i></i></div><div class="splash-logo">N1ks Studio</div><button class="btn primary splash-btn">Запустить игру</button><small>Нажмите, чтобы включить звук и начать</small></div>');
 splash.querySelector('.splash-in')!.append(Object.assign(document.createElement('div'), { className: 'splash-ver', textContent: `v${__APP_VERSION__} ` }));
 splash.querySelector('.splash-ver')!.append(cipherEl());
 ui.append(splash);
@@ -97,10 +98,8 @@ const go = async () => {
   audio.unlock();
   splash.classList.add('out'); setTimeout(() => splash.remove(), 400);
   await audio.ready(2500); // сэмплы интро должны быть загружены до первого удара
-  backdrop.start();
-  if (!params.has('nointro')) await playIntro(ui, backdrop);
-  audio.theme(true, 2.5);
-  menu.setVisible(true);
+  const reveal = () => { backdrop.start(); menu.setVisible(true); audio.theme(settings.menuScene.music, 2.5); };
+  if (!params.has('nointro')) await playIntro(document.body, reveal); else reveal();
 };
 splash.querySelector('button')!.addEventListener('click', () => void go());
 if (params.has('nointro')) void go();

@@ -2,6 +2,7 @@
 // Модели предметов на конвейере. У каждого вида — две геометрии: основная (красится основным цветом предмета)
 // и акцент (вторым цветом). Геометрия белая с затенением граней — цвет задаёт instanceColor.
 import * as THREE from 'three';
+import { markShared } from '@n1ks/engine';
 import { GeoBuilder } from './geo';
 
 const W = 0xffffff;
@@ -107,6 +108,6 @@ export const itemModelKind = (iconKind: string) => ALIAS[iconKind] ?? iconKind;
 export const ITEM_MODEL_KINDS = ['chunk', 'log', 'plank', 'ingot', 'plate', 'rod', 'gear', 'brick', 'pipe', 'frame', 'mech', 'wire', 'bulb', 'cell', 'drop', 'pile', 'berries', 'tool', 'core', 'box'];
 export function itemGeo(kind: string) {
   let hit = cache.get(kind);
-  if (!hit) { const m = new GeoBuilder(), a = new GeoBuilder(); draw(kind, m, a); hit = { main: m.build(), acc: a.build() }; cache.set(kind, hit); }
+  if (!hit) { const m = new GeoBuilder(), a = new GeoBuilder(); draw(kind, m, a); hit = { main: markShared(m.build()), acc: markShared(a.build()) }; cache.set(kind, hit); }
   return hit;
 }

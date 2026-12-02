@@ -3,6 +3,7 @@
 // и процедурная анимация. Каждый кадр считается целевая поза; ноги догоняют её без перелёта, руки и корпус — пружиной
 // с доводкой, шарф/плащ/хвост — маятники. Лицо живое: взгляд, веки, брови, рот. Ступни ставятся по склону.
 import * as THREE from 'three';
+import { markShared } from '@n1ks/engine';
 import { GeoBuilder } from './geo';
 import { M, withMatOverride, baseClass } from './matclass';
 import { itemGeo, itemModelKind } from './itemModels';
@@ -83,7 +84,7 @@ const POSE_KEYS = [
   'mouth', 'brow', 'squash',
 ] as const;
 type PK = typeof POSE_KEYS[number];
-type Pose = Record<PK, number>;
+export type Pose = Record<PK, number>;
 const zeroPose = (): Pose => Object.fromEntries(POSE_KEYS.map((k) => [k, 0])) as Pose;
 /** Класс сглаживания сустава: 0 — ноги и таз (без перелёта, чтобы ступни не «плыли»), 1 — руки и корпус (пружина с доводкой), 2 — голова и лицо. */
 const KIND: Record<PK, 0 | 1 | 2> = Object.fromEntries(POSE_KEYS.map((k) => [k,
@@ -137,6 +138,10 @@ export class Character {
 
   /** Сидит за рулём. */
   sit = false;
+  /** Своё действие поверх позы (сцена меню: пить чай, жарить маршмеллоу, разговаривать). t — время персонажа, с. */
+  custom: ((T: Pose, t: number, dt: number) => void) | null = null;
+  /** Вложить предмет в кисть (кружка, палочка). Кисть: начало координат — ладонь, −Y — вдоль пальцев. */
+  holdIn(side: 'L' | 'R', obj: THREE.Object3D) { (side === 'L' ? this.handL : this.handR).add(obj); }
   /** Летит на ранце (тяга включена). */
   fly = false;
   /** Куда смотреть: углы относительно корпуса (рад) и вес 0..1. Задаёт игра (точка под курсором). */
@@ -1023,6 +1028,8 @@ export class Character {
       T.thL -= 0.15 * k; T.knL += 0.3 * k; T.y -= 0.03 * k;
       T.mouth = Math.max(T.mouth, 0.9 * k); T.brow = mix(T.brow, -1, k);
     }
+    // ── действие сцены (меню) ──
+    if (this.custom) this.custom(T, t, dt);
     // ── взгляд на цель (голова ведёт, грудь помогает) ──
     if (this.lookW > 0.01 && !swim) {
       const w = this.lookW * (this.swing > 0 ? 0.3 : 1), ly = clamp(this.lookYaw, -1.25, 1.25), lp = clamp(this.lookPitch, -0.45, 0.6);
@@ -1147,7 +1154,7 @@ function heldGeo(id: string): THREE.BufferGeometry {
     out.setAttribute(name, new THREE.Float32BufferAttribute(arr, sizes[ai]));
   });
   out.computeBoundingSphere();
-  HELD_CACHE.set(key, out);
+  HELD_CACHE.set(key, markShared(out));
   return out.clone();
 }
 /** Металлический ли цвет предмета (серо-голубой, латунь, медь) — для блеска в руке. */

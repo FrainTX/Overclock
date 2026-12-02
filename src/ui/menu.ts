@@ -1,17 +1,23 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
+import './ds.css';
+import { titleEl, setTitleHeat } from './title';
+import { newsPanel, loadNews, unseenCount, coverEl } from './news';
 // Главное меню: список миров, создание мира (seed + сложность), настройки, пауза.
-import { uiAlert, uiConfirm } from './native';
+import { uiAlert, uiConfirm, uiChoose } from './native';
+import { downloadJSON } from '@n1ks/engine';
 import { lookLocked } from '../core/achievements';
-import { iconImg } from './intro';
 import { cipherEl } from './cipher';
 import { el } from './hud';
 import { audio } from '../audio/audio';
 import { settings, saveSettings, ACTIONS, PRESETS, PRESET_ORDER, gfxOf, curGfx, autoState, keyName, type Preset, type Gfx } from '../core/settings';
-import { listWorlds, putWorld, deleteWorld, newId, DIFFICULTIES, type WorldSave, type Difficulty } from '../save/db';
+import { listWorlds, putWorld, deleteWorld, newId, worldStore, DIFFICULTIES, type WorldSave, type Difficulty } from '../save/db';
 import { strSeed, fmtTime } from '../core/util';
 import { CUSTOM_DEFAULT, CUSTOM_SLIDERS, customSummary, type CustomCfg } from '../core/rules';
 import * as MP from '../net/mp';
 import { modsPanel } from './modsPanel';
+import { applyUiPrefs } from './prefs';
+import { TIME_NAMES, WX_NAMES, ATMOS_DEFAULTS, type TimeMode, type WxMode, type CoverMode } from '../game/atmos';
+import { MENU_SCENE_DEFAULTS } from '../core/settings';
 import * as THREE from 'three';
 import { Character, DEFAULT_LOOK, LOOK_OPTIONS, LOOK_TOGGLES, normLook } from '../render/character';
 
@@ -97,6 +103,13 @@ function lookPanel(onBack: () => void): HTMLElement {
   return p;
 }
 
+/** Ползунки: заливка до значения (CSS-переменная --p). Обновляется на любом вводе. */
+export function fillRanges(root: ParentNode) {
+  for (const r of root.querySelectorAll<HTMLInputElement>('input[type=range]')) {
+    const upd = () => r.style.setProperty('--p', ((+r.value - +r.min) / ((+r.max - +r.min) || 1)) * 100 + '%');
+    upd(); if (!r.dataset.fill) { r.dataset.fill = '1'; r.addEventListener('input', upd); }
+  }
+}
 function btn(text: string, cls = '', fn?: () => void): HTMLButtonElement {
   const b = el('button', 'btn ' + cls);
   b.textContent = text;
@@ -111,8 +124,8 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
   const p = el('div', 'panel settings');
   p.append(el('div', 'panel-head', '<h2>Настройки</h2>'));
   const tabs = el('div', 'tabs set-tabs'), body = el('div', 'set-body');
-  const TABS: [string, string][] = [['gfx', 'Графика'], ['screen', 'Экран и камера'], ['sound', 'Звук'], ['keys', 'Управление']];
-  const commit = () => { saveSettings(settings); onChange(); };
+  const TABS: [string, string][] = [['gfx', 'Графика'], ['screen', 'Экран'], ['atmos', 'Время и погода'], ['sound', 'Звук'], ['keys', 'Управление'], ['ui', 'Интерфейс'], ['menu', 'Сцена меню']];
+  const commit = () => { saveSettings(settings); applyUiPrefs(); onChange(); };
   let box: HTMLElement = body;
   const group = (title: string) => { box.append(el('h3', '', title)); };
   const row = (label: string, ctl: HTMLElement, note = '') => {
@@ -129,9 +142,11 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
     r.oninput = () => { set(+r.value); v.textContent = fmt(+r.value); commit(); };
     w.append(r, v); row(label, w, note); return r;
   };
-  const toggle = (label: string, note: string, get: () => boolean, set: (v: boolean) => void, text = 'Включено') => {
-    const t = el('label', 'toggle', `<input type="checkbox" ${get() ? 'checked' : ''}><span>${text}</span>`);
-    (t.querySelector('input') as HTMLInputElement).onchange = (e) => { set((e.target as HTMLInputElement).checked); audio.click(); commit(); };
+  const toggle = (label: string, note: string, get: () => boolean, set: (v: boolean) => void, text = '') => {
+    const t = el('label', 'toggle', `<input type="checkbox" ${get() ? 'checked' : ''}><span></span>`);
+    const sp = t.querySelector('span')!, word = (on: boolean) => { sp.textContent = text ? text : on ? 'Вкл' : 'Выкл'; t.classList.toggle('on', on); };
+    word(get());
+    (t.querySelector('input') as HTMLInputElement).onchange = (e) => { const v = (e.target as HTMLInputElement).checked; set(v); word(v); audio.toggle(); commit(); };
     row(label, t, note);
   };
   /** Ряд кнопок-вариантов. */
@@ -145,6 +160,14 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
     row(label, g, note);
   };
   const pct = (v: number) => Math.round(v * 100) + '%';
+  /** Выпадающий список (игровой, поверх <select>). */
+  const pick = <T extends string>(label: string, note: string, opts: [T, string][], get: () => T, set: (v: T) => void) => {
+    const sel = el('select') as HTMLSelectElement;
+    for (const [v, n] of opts) { const o = el('option') as HTMLOptionElement; o.value = v; o.textContent = n; sel.append(o); }
+    sel.value = get();
+    sel.onchange = () => { audio.click(); set(sel.value as T); commit(); };
+    row(label, sel, note);
+  };
 
   /** Изменение отдельного параметра графики переводит пресет в «Свою». */
   const gset = <K extends keyof Gfx>(k: K, v: Gfx[K]) => {
@@ -215,21 +238,67 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
       slider('Контраст', '', 0.6, 1.5, 0.05, () => settings.contrast, (v) => { settings.contrast = v; }, pct);
       slider('Насыщенность', '0% — чёрно-белая картинка', 0, 2, 0.05, () => settings.sat, (v) => { settings.sat = v; }, pct);
       seg('Ограничение FPS', 'Меньше нагрев и шум ноутбука', [[0, 'Нет'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144']], () => settings.fpsCap, (v) => { settings.fpsCap = v; });
-      group('Интерфейс');
-      slider('Масштаб интерфейса', 'Панель предметов, полоски, подсказки', 0.75, 1.5, 0.05, () => settings.uiScale, (v) => { settings.uiScale = v; }, pct);
-      toggle('Счётчик FPS', 'Маленький счётчик в углу экрана', () => settings.showFps, (v) => { settings.showFps = v; }, 'Показывать');
-      const reset = btn('Сбросить экран', 'ghost', () => { Object.assign(settings, { fov: 62, sprintFov: true, shake: 1, bright: 1, contrast: 1, sat: 1, fpsCap: 0, uiScale: 1, showFps: false }); commit(); render(); });
+      const reset = btn('Сбросить экран', 'ghost', () => { Object.assign(settings, { fov: 62, sprintFov: true, shake: 1, bright: 1, contrast: 1, sat: 1, fpsCap: 0 }); commit(); render(); });
+      reset.classList.add('set-reset'); box.append(reset);
+    } else if (setTab === 'atmos') {
+      const A = settings.atmos;
+      box.append(el('div', 'set-hint', 'Это ваша картинка и звук: игровые часы и погода мира (солнечные панели, ветряки, дождь, молнии) идут своим ходом и в мультиплеере общие для всех. Другие игроки видят своё.'));
+      group('Время суток');
+      seg('Время суток', '«Динамическое» — как в мире: утро, день, закат и ночь сменяют друг друга', TIME_NAMES, () => A.time, (v: TimeMode) => { A.time = v; });
+      group('Погода');
+      pick('Погода', 'Можно сочетать с любым временем суток', WX_NAMES, () => A.weather, (v: WxMode) => { A.weather = v; });
+      slider('Сила осадков', 'Сколько снега и дождя при выбранной погоде', 0.25, 1.5, 0.05, () => A.precip, (v) => { A.precip = v; }, pct);
+      seg('Снежный покров', '«Авто» — снег копится, пока идёт снегопад, и тает без него', [['auto', 'Авто'], ['on', 'Всегда'], ['off', 'Выключен']] as [CoverMode, string][], () => A.cover, (v: CoverMode) => { A.cover = v; });
+      toggle('Быстрые переходы', 'Сразу к выбранной погоде и времени (обычно — плавно, за десятки секунд)', () => A.quick, (v) => { A.quick = v; });
+      const reset = btn('Как в мире', 'ghost', () => { settings.atmos = { ...ATMOS_DEFAULTS }; commit(); render(); });
       reset.classList.add('set-reset'); box.append(reset);
     } else if (setTab === 'sound') {
       group('Громкость');
-      slider('Общая', '', 0, 1, 0.05, () => settings.volume, (v) => { settings.volume = v; }, pct);
-      slider('Звуки', 'Шаги, машины, удары, интерфейс', 0, 1, 0.05, () => settings.sfx, (v) => { settings.sfx = v; }, pct);
-      slider('Музыка', '', 0, 1, 0.05, () => settings.music, (v) => { settings.music = v; }, pct);
+      slider('Общая', 'Всё сразу', 0, 1, 0.05, () => settings.volume, (v) => { settings.volume = v; }, pct);
+      slider('Музыка', 'Музыка меню и игры', 0, 1, 0.05, () => settings.music, (v) => { settings.music = v; }, pct);
+      slider('Эффекты', 'Машины, стройка, удары, взрывы', 0, 1, 0.05, () => settings.sfx, (v) => { settings.sfx = v; }, pct);
+      slider('Интерфейс', 'Кнопки, вкладки, окна', 0, 1, 0.05, () => settings.volUi, (v) => { settings.volUi = v; }, pct);
+      slider('Окружение', 'Ветер, дождь, гроза', 0, 1, 0.05, () => settings.volAmb, (v) => { settings.volAmb = v; }, pct);
+      slider('Персонажи', 'Шаги, прыжки, голоса, еда', 0, 1, 0.05, () => settings.volChars, (v) => { settings.volChars = v; }, pct);
+      slider('Интро', 'Музыка и звуки заставки', 0, 1, 0.05, () => settings.volIntro, (v) => { settings.volIntro = v; }, pct);
+      slider('Сцена меню', 'Треск костра и ветер в главном меню (вместе с «Окружением»)', 0, 1, 0.05, () => settings.volScene, (v) => { settings.volScene = v; }, pct);
+      const reset = btn('Громкость по умолчанию', 'ghost', () => { Object.assign(settings, { volume: 0.7, music: 0.5, sfx: 1, volUi: 0.8, volAmb: 0.8, volChars: 1, volIntro: 0.9, volScene: 0.8 }); commit(); render(); });
+      reset.classList.add('set-reset'); box.append(reset);
+    } else if (setTab === 'ui') {
+      group('Размеры');
+      slider('Масштаб меню', 'Главное меню, настройки, окна', 0.8, 1.3, 0.05, () => settings.menuZoom, (v) => { settings.menuZoom = v; }, pct);
+      slider('Масштаб интерфейса в игре', 'Панель предметов, полоски, подсказки', 0.75, 1.5, 0.05, () => settings.uiScale, (v) => { settings.uiScale = v; }, pct);
+      seg('Размер текста', 'Описания, подсказки, тексты новостей', [[0, 'Обычный'], [1, 'Крупный'], [2, 'Очень крупный']], () => settings.textSize, (v) => { settings.textSize = v; });
+      group('Движение и эффекты');
+      seg('Анимации интерфейса', '«Сниженные» — без бликов, покачиваний и повторяющихся движений', [['auto', 'Как в системе'], ['full', 'Полные'], ['reduced', 'Сниженные'], ['off', 'Выключены']], () => settings.motion, (v) => { settings.motion = v; });
+      toggle('Облегчённые эффекты', 'Без размытия «стекла» и свечений — легче для слабых видеокарт и глаз', () => settings.lowFx, (v) => { settings.lowFx = v; });
+      toggle('Счётчик FPS', 'Маленький счётчик в углу экрана', () => settings.showFps, (v) => { settings.showFps = v; }, 'Показывать');
+      group('Язык');
+      pick('Язык', 'Другие языки появятся позже', [['ru', 'Русский']], () => settings.lang, (v) => { settings.lang = v; });
+      const reset = btn('Сбросить интерфейс', 'ghost', () => { Object.assign(settings, { menuZoom: 1, uiScale: 1, textSize: 0, motion: 'auto', lowFx: false, showFps: false }); commit(); render(); });
+      reset.classList.add('set-reset'); box.append(reset);
+    } else if (setTab === 'menu') {
+      const M = settings.menuScene;
+      box.append(el('div', 'set-hint', 'Сцена у костра за главным меню. Её графика — из вкладки «Графика», как у игры.'));
+      group('Атмосфера');
+      seg('Время', '', [['night', 'Ночь'], ['twilight', 'Сумерки']], () => M.time, (v) => { M.time = v; });
+      seg('Погода', '', [['clear', 'Ясно'], ['snow', 'Снег'], ['heavy', 'Снегопад'], ['blizzard', 'Метель']], () => M.weather, (v) => { M.weather = v; });
+      toggle('Северное сияние', '', () => M.aurora, (v) => { M.aurora = v; });
+      slider('Сила костра', 'Пламя, искры и свет', 0.3, 1.5, 0.05, () => M.fire, (v) => { M.fire = v; }, pct);
+      slider('Ветер', 'Снег, дым, пламя, ели', 0, 1.5, 0.05, () => M.wind, (v) => { M.wind = v; }, pct);
+      toggle('Покачивание камеры', 'Медленный «вдох» камеры и отклик на мышь', () => M.motion, (v) => { M.motion = v; });
+      group('Звук');
+      toggle('Треск костра и ветер', 'Громкость — во вкладке «Звук»', () => M.sound, (v) => { M.sound = v; });
+      toggle('Музыка в меню', '', () => M.music, (v) => { M.music = v; });
+      const reset = btn('Сцена по умолчанию', 'ghost', () => { settings.menuScene = { ...MENU_SCENE_DEFAULTS }; commit(); render(); });
+      reset.classList.add('set-reset'); box.append(reset);
     } else {
       group('Мышь');
       slider('Чувствительность мыши', '', 0.3, 2.5, 0.05, () => settings.sens, (v) => { settings.sens = v; }, (v) => v.toFixed(2) + '×');
       toggle('Инвертировать ось Y', '', () => settings.invertY, (v) => { settings.invertY = v; });
       toggle('Камера (ПКМ)', 'Захватывает курсор, пока зажата ПКМ. Браузер при этом показывает свою плашку «Esc — показать курсор»', () => settings.camLock, (v) => { settings.camLock = v; }, 'Бесконечный поворот');
+      group('Геймпад');
+      slider('Чувствительность стика камеры', 'Правый стик', 0.3, 2.5, 0.05, () => settings.padSens, (v) => { settings.padSens = v; }, (v) => v.toFixed(2) + '×');
       group('Клавиши');
       const keys = el('div', 'keys');
       for (const [id, label] of ACTIONS) {
@@ -264,6 +333,9 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
   const foot = el('div', 'panel-foot');
   foot.append(btn('Назад', 'ghost', onBack));
   p.append(tabs, body, foot);
+  // ползунки: заливка до значения после каждой перерисовки вкладки
+  new MutationObserver(() => fillRanges(body)).observe(body, { childList: true });
+  queueMicrotask(() => fillRanges(body));
   return p;
 }
 
@@ -272,10 +344,11 @@ export class Menu {
   private body = el('div', 'menu-body');
 
   constructor(parent: HTMLElement, private onPlay: (w: WorldSave) => void, private onPlayMp: (worldId: string) => void = () => {}) {
-    const foot = el('div', 'menu-foot', `<span>N1ks Studio</span><span class="mf-ver">v${__APP_VERSION__} · <q></q> · ранний доступ</span>`);
+    const foot = el('div', 'menu-foot', `<span class="mf-studio"><i class="mf-dia"></i>N1ks Studio<em>·</em><i class="mf-hex"></i>Сделано на N1ks Engine</span><span class="mf-ver">v${__APP_VERSION__} · <q></q> · ранний доступ</span>`);
     foot.querySelector('q')!.replaceWith(cipherEl());
     this.root.append(this.body, foot);
     parent.append(this.root);
+    window.addEventListener('keydown', this.onKey);
     this.home();
   }
 
@@ -284,30 +357,75 @@ export class Menu {
     for (const n of nodes) n.classList.add('enter');
     audio.open();
     this.body.replaceChildren(...nodes);
+    fillRanges(this.body);
   }
 
+  /** Главное меню 0.23: слева — логотип и пункты (мышь и клавиатура), справа внизу — свежая новость; за ними — сцена у костра. */
+  private ttl: HTMLElement | null = null;
+  private newsBadge: HTMLElement | null = null;
   home() {
-    const logo = el('div', 'logo', iconImg() + '<h1 class="logo-title">' + [...'OVERCLOCK'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('') + '</h1><div class="logo-line"></div><p>От пара до термояда</p>');
-    const nav = el('div', 'nav');
-    const item = (title: string, sub: string, icon: string, cls: string, fn: () => void) => {
-      const b = el('button', 'nav-btn ' + cls, `<span class="nav-ico">${icon}</span><span class="nav-txt"><b>${title}</b><small>${sub}</small></span><span class="nav-arrow"></span>`);
-      b.onmouseenter = () => audio.hover();
+    this.ttl = titleEl();
+    const nav = el('nav', 'hm-nav'); nav.setAttribute('aria-label', 'Главное меню');
+    const item = (title: string, sub: string, fn: () => void, cls = '') => {
+      const b = el('button', 'hm-item ' + cls, `<span class="hm-t">${title}</span><span class="hm-s">${sub}</span>`);
+      b.onmouseenter = () => { audio.hover(); nav.querySelectorAll('.kb').forEach((x) => x.classList.remove('kb')); };
       b.onclick = () => { audio.click(); fn(); };
+      nav.append(b);
       return b;
     };
-    const cog = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L1.4 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z"/></svg>';
-    const play = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4l13 8-13 8z"/></svg>';
-    const man = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a4 4 0 110 8 4 4 0 010-8zm-7 18v-2a7 7 0 0114 0v2z"/><path fill="currentColor" d="M6 6h12v1.6H6z"/></svg>';
-    nav.append(
-      item('Играть', 'Миры и новая игра', play, 'primary', () => void this.worlds()),
-      item('Мультиплеер', 'Общий завод с друзьями', '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 4a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm8 1a3 3 0 110 6 3 3 0 010-6zM1 20v-1.5a6 6 0 0112-0V20zm13 0v-1.5c0-1.6-.5-3-1.4-4.2A5 5 0 0123 18.5V20z"/></svg>', '', () => void this.mp()),
-      item('Инженер', 'Внешность и снаряжение', man, '', () => this.show(lookPanel(() => this.home()))),
-      item('Настройки', 'Графика, звук, управление', cog, 'cog', () => this.show(settingsPanel(() => audio.applyVolume(), () => this.home()))),
-      item('Моды', 'Установить, включить, создать свой', '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 2h6v3.2a3 3 0 102 0V2h5v7h-3.2a3 3 0 100 2H22v11h-7v-3.2a3 3 0 10-2 0V22H2V11h3.2a3 3 0 100-2H2V2h7z"/></svg>', '', () => this.show(modsPanel(() => this.home()))),
-    );
+    // «Продолжить» — последний мир (если есть)
+    const cont = item('Продолжить', '', () => {}, 'cont hidden');
+    void listWorlds().then((ws) => { const w = ws[0]; if (!w) return; cont.classList.remove('hidden'); cont.querySelector('.hm-s')!.textContent = `${w.name} · ${fmtTime(w.playtime)}`; cont.onclick = () => { audio.confirm(); this.onPlay(w); }; });
+    item('Играть', 'Миры и новая игра', () => void this.worlds(), 'main');
+    item('Мультиплеер', 'Общий завод с друзьями', () => void this.mp());
+    const nb = item('Новости', 'Обновления и события', () => this.news());
+    this.newsBadge = el('span', 'hm-badge hidden'); nb.querySelector('.hm-t')!.append(this.newsBadge);
+    item('Инженер', 'Внешность и снаряжение', () => this.show(lookPanel(() => this.home())));
+    item('Моды', 'Установить, включить, создать свой', () => this.show(modsPanel(() => this.home())));
+    item('Настройки', 'Графика, звук, управление, сцена', () => this.show(settingsPanel(() => audio.applyVolume(), () => this.home())));
+    if (/Electron/i.test(navigator.userAgent)) item('Выход', 'Закрыть игру', () => window.close(), 'quiet');
+    const left = el('div', 'hm-left'); left.append(this.ttl, nav);
+    // свежая новость справа внизу
+    const teaser = el('button', 'hm-teaser hidden');
+    void loadNews().then((s) => {
+      this.updateBadge(s.items);
+      const it = s.items[0]; if (!it || !teaser.isConnected) return;
+      const txt = el('div');
+      const k = el('div', 'hm-teaser-k'); k.textContent = 'Новости';
+      const n = unseenCount(s.items); if (n) k.append(el('i', 'dot'), el('em', '', n === 1 ? 'новое' : `${n} новых`));
+      const b = el('b'); b.textContent = it.title; const sp = el('span'); sp.textContent = it.summary;
+      txt.append(k, b, sp);
+      teaser.replaceChildren(coverEl(it), txt); teaser.classList.remove('hidden');
+      teaser.onmouseenter = () => audio.hover();
+      teaser.onclick = () => { audio.open(); this.news(it.id); };
+    });
     this.body.classList.add('home');
-    this.body.replaceChildren(logo, nav);
+    this.body.replaceChildren(left, teaser);
   }
+  private updateBadge(items: { id: string }[]) {
+    const n = unseenCount(items as Parameters<typeof unseenCount>[0]);
+    if (this.newsBadge) { this.newsBadge.textContent = String(n); this.newsBadge.classList.toggle('hidden', !n); }
+  }
+  news(openId?: string) { this.show(newsPanel(() => this.home(), () => void loadNews().then((s) => this.updateBadge(s.items)), openId)); }
+  /** Огонь сцены меню подсвечивает логотип. */
+  setHeat(k: number) { if (this.ttl?.isConnected) setTitleHeat(this.ttl, k); }
+  /** Клавиатура на главной: ↑/↓ — пункт, Enter — выбрать; Esc на странице — назад на главную. */
+  private onKey = (e: KeyboardEvent) => {
+    if (this.root.classList.contains('hidden') || document.querySelector('.nmodal-back')) return;
+    if ((e.target as HTMLElement)?.matches?.('input, textarea')) return;
+    if (!this.body.classList.contains('home')) {
+      if (e.code === 'Escape' && !document.querySelector('.key.wait')) { e.preventDefault(); audio.back(); this.home(); }
+      return;
+    }
+    const items = [...this.body.querySelectorAll<HTMLButtonElement>('.hm-item:not(.hidden)')];
+    if (!items.length) return;
+    let i = items.findIndex((x) => x.classList.contains('kb') || x === document.activeElement);
+    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+      e.preventDefault();
+      i = i < 0 ? 0 : (i + (e.code === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((x) => x.classList.remove('kb')); items[i].classList.add('kb'); items[i].focus({ preventScroll: true }); audio.hover();
+    } else if ((e.code === 'Enter' || e.code === 'Space') && i >= 0 && document.activeElement !== items[i]) { e.preventDefault(); items[i].click(); }
+  };
 
   async worlds() {
     const p = el('div', 'panel worlds');
@@ -327,11 +445,15 @@ export class Menu {
       const acts = el('div', 'world-acts');
       acts.append(
         btn('Играть', 'primary small', () => this.onPlay(w)),
-        btn('Экспорт', 'small', () => {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(w)], { type: 'application/json' }));
-          a.download = `overclock-${w.name.replace(/[^\wа-яё-]+/gi, '_')}.json`; a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        btn('Экспорт', 'small', () => downloadJSON(`overclock-${w.name.replace(/[^\wа-яё-]+/gi, '_')}.json`, w)),
+        btn('Копии', 'small', async () => {
+          // N1ks Engine: резервные копии мира (последние 5, не чаще раза в 10 минут игры)
+          const bs = await worldStore.backups(w.id);
+          if (!bs.length) { void uiAlert(`У мира «${w.name}» пока нет резервных копий. Они появляются сами: не чаще раза в 10 минут, хранятся последние 5.`); return; }
+          const key = await uiChoose(`Резервные копии мира «${w.name}». Выберите, к какой вернуть мир:`, bs.map((b) => ({ label: `${new Date(b.t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · наиграно ${fmtTime(b.v.playtime)}`, value: b.key })));
+          if (key === null) return;
+          if (!(await uiConfirm('Вернуть мир к этой копии? Текущее состояние тоже сохранится в копиях — передумать можно.', 'Вернуть'))) return;
+          await worldStore.restore(w.id, key); void this.worlds();
         }),
         btn('Удалить', 'danger small', () => {
           void uiConfirm(`Удалить мир «${w.name}»? Это действие необратимо.`, 'Удалить', true).then((ok) => { if (ok) void deleteWorld(w.id).then(() => this.worlds()); });

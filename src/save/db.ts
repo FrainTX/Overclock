@@ -1,4 +1,5 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
+import { Store } from '@n1ks/engine';
 // Хранилище миров в IndexedDB. Мир = метаданные + состояние.
 export type Difficulty = 'sandbox' | 'peaceful' | 'normal' | 'hard' | 'hardcore' | 'custom';
 export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string }> = {
@@ -38,25 +39,10 @@ export interface WorldSave {
   state: WorldState | null;
 }
 
-const DB = 'overclock', STORE = 'worlds';
-let dbp: Promise<IDBDatabase> | null = null;
-function open(): Promise<IDBDatabase> {
-  return (dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return open().then((db) => new Promise<T>((res, rej) => {
-    const r = fn(db.transaction(STORE, mode).objectStore(STORE));
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
-}
-export const listWorlds = () => tx<WorldSave[]>('readonly', (s) => s.getAll()).then((w) => w.sort((a, b) => b.played - a.played));
-export const getWorld = (id: string) => tx<WorldSave | undefined>('readonly', (s) => s.get(id));
-export const putWorld = (w: WorldSave) => tx('readwrite', (s) => s.put(w));
-export const deleteWorld = (id: string) => tx('readwrite', (s) => s.delete(id));
+// N1ks Engine: хранилище миров (IndexedDB) с резервными копиями — 5 последних, не чаще раза в 10 минут.
+export const worldStore = new Store<WorldSave>('overclock', 'worlds', { backups: 5, backupEveryMin: 10 });
+export const listWorlds = () => worldStore.list().then((w) => w.sort((a, b) => b.played - a.played));
+export const getWorld = (id: string) => worldStore.get(id);
+export const putWorld = (w: WorldSave) => worldStore.put(w);
+export const deleteWorld = (id: string) => worldStore.delete(id);
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

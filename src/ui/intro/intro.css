@@ -1,0 +1,87 @@
+/* © 2026 N1ks Studio. OVERCLOCK — все права защищены. Лицензия: LICENSE.md */
+/* Интро OVERCLOCK 0.23: знаки (SVG + CSS), символьные сцены (canvas), подписи. */
+.ix { position: fixed; inset: 0; z-index: 60; background: #000; overflow: hidden; cursor: none; }
+.ix.out { opacity: 0; transition: opacity 1.6s cubic-bezier(0.4, 0, 0.2, 1); pointer-events: none; }
+.ix canvas.ix-glyphs { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.8s; }
+.ix canvas.ix-glyphs.on { opacity: 1; }
+.ix-skip { position: absolute; right: 28px; bottom: 24px; z-index: 5; font: 500 11px/1 "Manrope", sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(255, 255, 255, 0.28); opacity: 0; animation: ix-in 1s 2s forwards; }
+.ix-skip kbd { font: inherit; color: rgba(255, 255, 255, 0.55); border-bottom: 1px solid rgba(255, 255, 255, 0.2); padding-bottom: 2px; }
+.ix-stage { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+@keyframes ix-in { to { opacity: 1; } }
+
+/* ── N1ks Engine ── */
+.ixe { display: grid; justify-items: center; gap: 30px; }
+.em { width: 168px; height: 168px; overflow: visible; }
+.em-point { transform-origin: 60px 60px; transform: scale(0.05); opacity: 0; animation: em-point 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.em-ring { fill: none; stroke: rgba(159, 226, 255, 0.22); stroke-width: 0.6; stroke-dasharray: 277; stroke-dashoffset: 277; animation: ix-draw 1.2s 0.35s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+.em-tick { stroke: #cfeeff; stroke-width: 1.1; stroke-linecap: round; opacity: 0; animation: em-tick 0.5s calc(0.45s + var(--i) * 0.018s) forwards; }
+.em-tick:nth-child(4n + 1) { stroke-width: 1.6; }
+.em-f1, .em-f2, .em-f3 { opacity: 0; }
+.em-f1 { transform: translateX(-22px); animation: em-lock 0.55s 1.35s cubic-bezier(0.2, 0.9, 0.25, 1.05) forwards; }
+.em-f3 { transform: translateX(22px); animation: em-lock 0.55s 1.45s cubic-bezier(0.2, 0.9, 0.25, 1.05) forwards; }
+.em-f2 { transform: translateY(-26px); animation: em-lock 0.55s 1.6s cubic-bezier(0.2, 0.9, 0.25, 1.05) forwards; filter: drop-shadow(0 0 4px rgba(127, 212, 255, 0.7)); }
+.em-sweep { animation: em-sweep 1.1s 2.2s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
+.ixe-word { display: grid; justify-items: center; gap: 10px; }
+.ixe-name { display: flex; align-items: baseline; gap: 18px; clip-path: inset(0 100% 0 0); animation: ix-wipe 1.1s 1.9s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+.ixe-name b { font: 400 46px/1 "Russo One", sans-serif; letter-spacing: 0.08em; color: #f4fbff; }
+.ixe-name span { font: 300 40px/1 "Manrope", sans-serif; letter-spacing: 0.42em; color: #9fdcff; margin-right: -0.42em; }
+.ixe-rule { width: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(159, 220, 255, 0.55), transparent); animation: ixe-rule 1.2s 2.3s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+.ixe-made { font: 500 11px/1 "Manrope", sans-serif; letter-spacing: 0.56em; text-transform: uppercase; color: rgba(190, 225, 255, 0.5); opacity: 0; animation: ix-in 1s 2.6s forwards; margin-right: -0.56em; }
+.ixe.leave { animation: ix-leave 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes em-point { 30% { opacity: 1; transform: scale(1.6); } 100% { opacity: 0.55; transform: scale(1); } }
+@keyframes em-tick { from { opacity: 0; } to { opacity: 0.85; } }
+@keyframes em-lock { to { opacity: 1; transform: none; } }
+@keyframes em-sweep { from { transform: skewX(-18deg) translateX(0); } to { transform: skewX(-18deg) translateX(150px); } }
+@keyframes ix-draw { to { stroke-dashoffset: 0; } }
+@keyframes ix-wipe { to { clip-path: inset(0 0 0 0); } }
+@keyframes ixe-rule { to { width: 320px; } }
+@keyframes ix-leave { to { opacity: 0; transform: scale(0.97); filter: blur(4px); } }
+
+/* ── N1ks Studio ── */
+.ixs { display: grid; justify-items: center; gap: 26px; }
+.sm { width: 176px; height: 176px; overflow: visible; }
+.sm-frame, .sm-frame-glow { fill: none; stroke: url(#smG); stroke-width: 5; }
+.sm-frame { opacity: 0; animation: sm-neon 1.3s 0.2s steps(1, end) forwards; }
+.sm-frame-glow { stroke-width: 14; opacity: 0; filter: blur(9px); animation: sm-neon-glow 1.3s 0.2s steps(1, end) forwards; }
+.sm-n, .sm-one { fill: none; stroke: url(#smG); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 200; stroke-dashoffset: 200; animation: ix-draw 0.9s 1.3s cubic-bezier(0.6, 0, 0.2, 1) forwards; filter: drop-shadow(0 0 6px rgba(199, 166, 255, 0.55)); }
+.sm-one { stroke-dasharray: 70; stroke-dashoffset: 70; animation-delay: 2s; animation-duration: 0.5s; }
+.sm-petal { fill: #ffd6ea; transform-box: fill-box; transform-origin: 50% 100%; opacity: 0; animation: sm-petal 0.5s calc(2.3s + var(--i) * 0.11s) cubic-bezier(0.2, 0.9, 0.3, 1.3) forwards; }
+.sm-flower { filter: drop-shadow(0 0 5px rgba(255, 170, 210, 0.6)); }
+.sm-core { fill: url(#smF); opacity: 0; animation: ix-in 0.4s 2.85s forwards; }
+.ixs-word { display: grid; justify-items: center; gap: 12px; }
+.ixs-name { font: 400 58px/1 "Russo One", sans-serif; letter-spacing: 0.1em; background: linear-gradient(90deg, #ff8fc6, #c7a6ff 50%, #8fe4ff); -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0; transform: translateY(8px); animation: ixs-up 1s 2.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; margin-right: -0.1em; }
+.ixs-sub { font: 500 14px/1 "Manrope", sans-serif; letter-spacing: 0.72em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78); opacity: 0; animation: ix-in 1s 2.9s forwards; margin-right: -0.72em; }
+.ixs.leave { animation: sm-off 1s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes sm-neon { 0% { opacity: 0.9; } 8% { opacity: 0; } 15% { opacity: 0.7; } 20% { opacity: 0.1; } 34% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes sm-neon-glow { 0% { opacity: 0.4; } 8% { opacity: 0; } 15% { opacity: 0.3; } 20% { opacity: 0; } 34% { opacity: 0.55; } 100% { opacity: 0.55; } }
+@keyframes sm-petal { from { opacity: 0; transform: scale(0.1); } to { opacity: 1; transform: none; } }
+@keyframes ixs-up { to { opacity: 1; transform: none; } }
+@keyframes sm-off { 0% { opacity: 1; } 12% { opacity: 0.6; } 18% { opacity: 0.95; } 100% { opacity: 0; filter: blur(3px); } }
+
+/* ── подписи сцен ── */
+.ix-cap { position: absolute; left: 0; right: 0; bottom: 11vh; z-index: 3; display: grid; justify-items: center; gap: 12px; pointer-events: none; }
+.ix-cap .k { font: 500 12px/1 "Manrope", sans-serif; letter-spacing: 0.5em; text-transform: uppercase; color: rgba(200, 190, 255, 0.55); margin-right: -0.5em; }
+.ix-cap .t { font: 300 30px/1.3 "Manrope", sans-serif; letter-spacing: 0.08em; color: #f2eeff; text-align: center; }
+.ix-cap .t b { font-weight: 600; background: linear-gradient(90deg, #ff8fc6, #c7a6ff, #9fdcff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ix-cap > * { opacity: 0; transform: translateY(10px); filter: blur(4px); transition: opacity 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), filter 1.4s; }
+.ix-cap.in > * { opacity: 1; transform: none; filter: none; }
+.ix-cap.in > .t { transition-delay: 0.25s; }
+.ix-cap.gone > * { opacity: 0; transition-duration: 1s; }
+.ix-cap.ny { bottom: 15vh; }
+.ix-cap.ny .k { color: rgba(255, 214, 160, 0.7); }
+.ix-cap.ny .t { font: 400 34px/1.35 "Manrope", sans-serif; color: #fff6e8; text-shadow: 0 0 30px rgba(255, 190, 110, 0.35); }
+.ix-cap.ny .t em { font-style: normal; font-weight: 700; color: #ffd08a; }
+
+@media (max-width: 760px) {
+  .ixe-name b { font-size: 30px; } .ixe-name span { font-size: 26px; } .em { width: 120px; height: 120px; }
+  .ixs-name { font-size: 38px; } .sm { width: 124px; height: 124px; }
+  .ix-cap .t { font-size: 20px; padding: 0 16px; } .ix-cap.ny .t { font-size: 22px; }
+}
+
+/* стартовый экран «Запустить игру» (нужен жест игрока для звука) */
+.splash { background: radial-gradient(ellipse at 50% 60%, #0d1528 0%, #000 70%) !important; }
+.splash-mark { width: 54px; height: 54px; transform: rotate(45deg); border: 4px solid #ffb23e; border-radius: 8px; box-shadow: 0 0 18px rgba(255, 170, 60, 0.55), inset 0 0 12px rgba(255, 170, 60, 0.35); display: grid; place-items: center; animation: splash-mark 2.4s ease-in-out infinite; margin-bottom: 6px; }
+.splash-mark i { width: 10px; height: 10px; background: #fff4e4; border-radius: 2px; box-shadow: 0 0 10px #ffd38a; }
+.splash .splash-logo { font: 400 26px/1 "Russo One", sans-serif; letter-spacing: 0.2em; color: #fff4e4; text-transform: none; }
+.splash .splash-btn { background: linear-gradient(180deg, #ffc867, #f08a2c); color: #1c1206; border: 0; font: 700 15px/1 "Manrope", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 10px; }
+@keyframes splash-mark { 50% { box-shadow: 0 0 30px rgba(255, 170, 60, 0.85), inset 0 0 16px rgba(255, 170, 60, 0.5); } }

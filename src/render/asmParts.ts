@@ -5,6 +5,7 @@
 // медь, резина, стекло…) задаётся при сборке пула по цвету, поэтому сталь блестит как сталь.
 // Оснастка (кран, роботы, порталы, инструменты) — с запечёнными цветами, instanceColor белый.
 import * as THREE from 'three';
+import { markShared } from '@n1ks/engine';
 import { GeoBuilder } from './geo';
 import { withMatOverride, type M } from './matclass';
 
@@ -91,7 +92,7 @@ export function partGeo(kind: string, part: 'm' | 'a', cls: M): THREE.BufferGeom
   if (!g) {
     const m = new GeoBuilder(), a = new GeoBuilder();
     withMatOverride(() => cls, () => (PARTS[kind] ?? PARTS.sheet)(m, a));
-    g = (part === 'm' ? m : a).build(); cache.set(key, g);
+    g = (part === 'm' ? m : a).build(); cache.set(key, markShared(g));
   }
   return g;
 }
@@ -130,7 +131,7 @@ const RIGS: Record<string, (g: GeoBuilder) => void> = {
 const rigCache = new Map<string, THREE.BufferGeometry>();
 export function rigGeo(kind: string): THREE.BufferGeometry {
   let g = rigCache.get(kind);
-  if (!g) { const b = new GeoBuilder(); (RIGS[kind] ?? RIGS.grip)(b); g = b.build(); rigCache.set(kind, g); }
+  if (!g) { const b = new GeoBuilder(); (RIGS[kind] ?? RIGS.grip)(b); g = b.build(); rigCache.set(kind, markShared(g)); }
   return g;
 }
 export const RIG_KINDS = Object.keys(RIGS);

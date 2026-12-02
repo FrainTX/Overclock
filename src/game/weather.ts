@@ -56,6 +56,8 @@ export class Weather {
   follow = false;
   set(type: WType, dur = 240) { this.type = type; this.left = dur; }
 
+  /** Видимые осадки (настройки игрока): дождь/песок рисуются отсюда, снег — снегопадом атмосферы. */
+  vis: { rain: number; sand: number; wind: number } | null = null;
   update(dt: number, cam: THREE.Vector3, zone: number, night: number, paused: boolean) {
     if (!paused) {
       this.t += dt; this.left -= dt;
@@ -79,16 +81,18 @@ export class Weather {
         this.onStrike(x, z);
       }
     }
-    // осадки: короткие штрихи вокруг камеры
-    const pr = this.cur.precip;
+    // осадки: короткие штрихи вокруг камеры (видимые — по настройкам игрока)
+    const vis = this.vis;
+    const pr = vis ? Math.max(vis.rain, vis.sand) : this.cur.precip;
+    const visSnow = vis ? false : this.type === 'snow';
     this.drops.visible = pr > 0.03;
     if (this.drops.visible) {
-      const snow = this.type === 'snow', sand = this.type === 'sand';
+      const snow = visSnow, sand = vis ? vis.sand > vis.rain : this.type === 'sand';
       const mat = this.drops.material as THREE.LineBasicMaterial;
       mat.color.setHex(sand ? 0xd8b880 : snow ? 0xffffff : 0xbcd0e8);
       mat.opacity = (snow ? 0.9 : sand ? 0.5 : 0.5) * Math.min(1, pr * 1.3) * (1 - night * 0.4);
       const n = Math.floor(N * pr * this.density), fall = snow ? 2.2 : sand ? 1.5 : 22, len = snow ? 0.08 : sand ? 0.5 : 0.7;
-      const wx = sand ? 14 : 2 + this.cur.wind * 2, R = 26;
+      const wx = sand ? 14 : 2 + (vis ? vis.wind : this.cur.wind) * 2, R = 26;
       for (let i = 0; i < N; i++) {
         const o = i * 6;
         if (i >= n) { this.pos[o + 1] = this.pos[o + 4] = -9999; continue; }
@@ -104,10 +108,11 @@ export class Weather {
       }
       (this.drops.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
-    // звук дождя
-    const loud = (this.type === 'rain' || this.type === 'storm' || this.type === 'sand') ? pr : 0;
+    // звук дождя (и песка)
+    const loud = vis ? pr : (this.type === 'rain' || this.type === 'storm' || this.type === 'sand') ? pr : 0;
+    const sandy = vis ? vis.sand > vis.rain : this.type === 'sand';
     if (loud > 0.05 && !this.rainLoop) this.rainLoop = audio.loopCtl('rain');
-    if (this.rainLoop) { this.rainLoop.set(loud * 0.45, this.type === 'sand' ? 0.7 : 1); if (loud <= 0.02) { this.rainLoop.stop(); this.rainLoop = null; } }
+    if (this.rainLoop) { this.rainLoop.set(loud * 0.45, sandy ? 0.7 : 1); if (loud <= 0.02) { this.rainLoop.stop(); this.rainLoop = null; } }
   }
   get name() { return WEATHER_NAMES[this.type]; }
   /** Множитель ветра для ветряков. */

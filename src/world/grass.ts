@@ -57,14 +57,15 @@ export class GrassField {
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const U = this.fadeU;
     this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = WIND_U.uTime; sh.uniforms.uWind = WIND_U.uWind; sh.uniforms.uFade = U.uFade; sh.uniforms.uFar = U.uFar;
+      sh.uniforms.uTime = WIND_U.uTime; sh.uniforms.uWind = WIND_U.uWind; sh.uniforms.uCover = WIND_U.uCover; sh.uniforms.uFade = U.uFade; sh.uniforms.uFar = U.uFar;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; uniform vec3 uFade; uniform float uFar;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; uniform float uCover; uniform vec3 uFade; uniform float uFar;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   vec3 wp = instanceMatrix[3].xyz;
   float d = distance(wp.xz, uFade.xz);
   transformed *= 1.0 - smoothstep(uFar * 0.7, uFar, d);       // вдали трава уходит в землю
+  transformed *= 1.0 - smoothstep(0.25, 0.85, uCover);         // под снегом трава скрывается
   float k = transformed.y * transformed.y * 3.2;
   float ph = wp.x * 0.35 + wp.z * 0.27;
   float gust = sin(uTime * 0.9 + wp.x * 0.05 + wp.z * 0.03) * 0.5 + 0.5;

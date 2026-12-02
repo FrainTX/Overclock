@@ -1,6 +1,7 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Игровая сессия: сцена, игрок, камера, добыча, симуляция, автосейв.
 import * as THREE from 'three';
+import { Loop, Scope, Input, Profiler, Systems, Schedule, readGamepad, type PadState, sweepScene, gpuMemory, markShared, AutoQuality, fitView, pixelRatioFor, warmup } from '@n1ks/engine';
 import { WorldGen, BIOME_NAMES, WATER_LEVEL, Tile } from '../world/gen';
 import { ChunkManager, type WorldNode } from '../world/chunks';
 import { Sky } from '../render/sky';
@@ -21,6 +22,10 @@ import { GrassField } from '../world/grass';
 import { ACHIEVEMENTS, achDone, achUnlock, type AchCtx } from '../core/achievements';
 import { GeoBuilder } from '../render/geo';
 import { Weather } from './weather';
+import { Atmos, nightAt, WX_NAMES } from './atmos';
+const WX_LABEL = Object.fromEntries(WX_NAMES.map(([k, n]) => [k, n.toLowerCase()])) as Record<string, string>;
+import { Snowfall, makeSnowU } from '../menu3d/nature';
+import { WindAmbience } from '../audio/ambience';
 import { Transport, VEHICLES } from './transport';
 import { MarketPanel } from '../ui/market';
 import { maxHp } from '../data/buildings';
@@ -35,7 +40,7 @@ import { settings, saveSettings, keyName, PRESETS, PRESET_ORDER, autoState, curG
 import { putWorld, type WorldSave, type WorldState } from '../save/db';
 import { angleLerp, clamp } from '../core/util';
 import { Factory, sum, slotsOf, type Bld } from './factory';
-import { BLD_U, makeEnvMap, sharedBldMat } from '../render/bldmat';
+import { BLD_U, makeEnvMap, sharedBldMat, sharedCharMat } from '../render/bldmat';
 import { TERRAIN_U, WIND_U } from '../render/terrainmat';
 import { BuildMode, BUILD_RANGE } from './build';
 import { wikiLink, BuildMenu, MachinePanel } from '../ui/panels';
@@ -81,7 +86,7 @@ const _fxA = new THREE.Vector3(), _fxB = new THREE.Vector3();
 
 /** Карта отражений одна на рендерер (переживает выход в меню и новый мир). */
 const ENV = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
-const envFor = (r: THREE.WebGLRenderer) => { let t = ENV.get(r); if (!t) { t = makeEnvMap(r); ENV.set(r, t); } return t; };
+const envFor = (r: THREE.WebGLRenderer) => { let t = ENV.get(r); if (!t) { t = markShared(makeEnvMap(r)); ENV.set(r, t); } /* N1ks Engine: общая для всех миров — уборка не трогает */ return t; };
 
 export class Game {
   readonly scene = new THREE.Scene();
@@ -103,7 +108,11 @@ export class Game {
   /** Перекрытие под прицелом (для сноса: плиты не лежат в общей сетке построек). */
   private aimDeck: Bld | null = null;
   /** Насколько мокрые поверхности после дождя (0..1). */
-  private wet = 0;
+  /** Видимые время суток и погода (настройки игрока). */
+  readonly atmos = new Atmos();
+  private snowU = makeSnowU();
+  private snowfall!: Snowfall;
+  private windSnd: WindAmbience | null = null;
   /** Точка, где луч прицела вошёл в постройку aimBld. */
   private aimHit = new THREE.Vector3();
   bpMode!: BlueprintMode;
@@ -146,7 +155,6 @@ export class Game {
   private townBuilt = new Map<string, { t: Town; mesh: THREE.Mesh; market: Bld | null }>();
   private townCells = new Map<string, number>(); // 'x,z' → верх дома (для столкновений)
   contracts: Record<string, Contract> = {};
-  private townT = 0;
   pollution!: Pollution;
   tox = 0;
   creatures!: Creatures;
@@ -179,7 +187,15 @@ export class Game {
   private distSm = 9;
 
   // ввод
-  private keys = new Set<string>();
+  /** N1ks Engine: ввод — зажатые клавиши (не на паузе), сброс залипших при потере фокуса, захват указателя. */
+  private input!: Input;
+  private get keys() { return this.input.held; }
+  /** N1ks Engine: геймпад (левый стик — ходьба/руль, правый — камера, A — прыжок, курки — газ/тормоз). */
+  /** N1ks Engine: профайлер кадра — включается вместе с отладкой (F3), выключенный ничего не стоит. */
+  readonly prof = new Profiler();
+  /** N1ks Engine: системы мира (порядок и пауза — в движке). */
+  readonly systems = new Systems({ prof: this.prof, simulating: () => !this.paused || !!this.mp });
+  private pad: PadState | null = null; private padJump = false;
   private lmb = false;
   private locked = false;
   /** Вид от первого лица. */
@@ -204,17 +220,21 @@ export class Game {
   private jetSnd: ReturnType<typeof audio.loopCtl> | null = null; private jetOn = false;
   private wasSwim = false; private lookW = 0; private camDip = 0; private camDipV = 0; private fovK = 0;
   private surf: { s: string; color: number } = { s: 'grass', color: 0x6f8a4a };
-  private acc = 0;
   private clockT = 0;
-  private saveT = 0;
-  private last = performance.now();
-  private raf = 0;
-  private fps = 60; private fpsAcc = 0; private fpsN = 0; private autoT = 0;
+  /** N1ks Engine: всё, что создано в этом мире, освобождается вместе с ним (подписки, таймеры, цикл, объекты сцены). */
+  readonly life = new Scope('мир');
+  /** N1ks Engine: цикл кадра и фиксированный шаг симуляции (TICK). */
+  readonly loop = new Loop({ step: TICK, fpsCap: () => settings.fpsCap, simulate: () => !this.paused || !!this.mp });
+  private get fps() { return this.loop.fps || 60; }
+  /** N1ks Engine: автоподбор качества (лестница Низкие → Ультра, сам поднимается не выше «Высоких»). */
+  private autoQ = new AutoQuality({ levels: PRESET_ORDER.length, maxAuto: 2 });
   private level: Level = 'medium';
-  private gfx: Gfx | null = null; private autoHold = 0; private fpsEl: HTMLElement | null = null;
-  private showDebug = false;
+  private gfx: Gfx | null = null; private fpsEl: HTMLElement | null = null;
+  private dbg = false;
+  /** Отладка (F3): вместе с ней включается профайлер кадра; выключение сбрасывает замеры. */
+  private get showDebug() { return this.dbg; }
+  private set showDebug(v: boolean) { this.dbg = v; this.prof.enabled = v; if (!v) this.prof.reset(); }
   private sessionStart = performance.now();
-  private disposers: (() => void)[] = [];
   private hungerOn: boolean;
   /** Правила сложности (src/core/rules.ts). */
   rules!: Rules;
@@ -278,7 +298,7 @@ export class Game {
       recipeOk: (id) => this.unlockedR.has(id),
       labSpeed: () => 1 + this.bonus.labSpeed,
       fuelMul: () => Math.max(0.25, 1 - this.bonus.fuelEff),
-      isNight: () => this.sky.night > 0.45,
+      isNight: () => nightAt(this.time) > 0.45, // игровая ночь — по часам мира, не по картинке игрока
       powerMul: () => Math.max(0.15, 1 - this.bonus.powerEff),
       cleanMul: () => Math.max(0.1, 1 - this.bonus.cleanEff),
       genMul: () => 1 + Math.min(0.6, this.bonus.genBoost ?? 0),
@@ -289,7 +309,7 @@ export class Game {
       buyMul: (id) => this.market?.buyMul(id) ?? 1,
       windMul: () => this.weather?.wind ?? 1,
       rain: () => !!this.weather && (this.weather.type === 'rain' || this.weather.type === 'storm') && this.weather.cur.precip > 0.3,   // ГЭС +20% (пакет «Производство»)
-      sun: () => Math.max(0, 1 - this.sky.night * 1.15) * (1 - 0.7 * (this.weather?.cur.overcast ?? 0)),
+      sun: () => Math.max(0, 1 - nightAt(this.time) * 1.15) * (1 - 0.7 * (this.weather?.cur.overcast ?? 0)),
       machineSpeed: () => 1 + this.bonus.machineSpeed,
       megaMul: () => this.rules.mega * (1 - Math.min(0.45, this.bonus.megaCut ?? 0)),
       wear: () => this.rules.wear * (1 - Math.min(0.6, this.bonus.wearCut ?? 0)),
@@ -356,7 +376,7 @@ export class Game {
     this.build = new BuildMode(this.scene, this.factory);
     this.bpMode = new BlueprintMode(this.scene, this.factory);
 
-    this.char = new Character(sharedBldMat(2), settings.look); // PBR: ткань, кожа, металл
+    this.char = new Character(sharedCharMat(), settings.look); // PBR: ткань, кожа, металл
     this.scene.add(this.char.root);
     this.fx = new CharFx(this.scene, WATER_LEVEL);
     this.smokeFx = new SmokeFx(this.scene);
@@ -443,7 +463,7 @@ export class Game {
     this.creatures = new Creatures(this.scene, this.chunks.propMat, this.chunks, this.factory, {
       difficulty: world.difficulty === 'sandbox' ? 'peaceful' : world.difficulty, creatureMul: world.difficulty === 'custom' ? this.rules.creatures : undefined, seed: world.seed, spawn: spawn0,
       player: () => ({ x: this.pos.x, y: this.pos.y, z: this.pos.z, dead: this.dead }),
-      night: () => this.sky.night,
+      night: () => nightAt(this.time),
       pollutionAt: (x, z) => this.pollution.at(x, z),
       inTown: (x, z) => this.towns.inTown(x, z),
       hurtPlayer: (dmg, fx, fz, who) => this.hurt(dmg, fx, fz, who),
@@ -464,6 +484,8 @@ export class Game {
     this.weather.density = curGfx().precip;
     this.weather.load(st?.weather);
     this.weather.onStrike = (x, z) => this.lightning(x, z);
+    this.snowfall = new Snowfall(9000, this.snowU); this.scene.add(this.snowfall.points);
+    this.life.add(() => { this.scene.remove(this.snowfall.points); this.snowfall.dispose(); this.windSnd?.dispose(); this.windSnd = null; }, 'атмосфера');
     this.transport = new Transport(this.scene, this.factory.material, this.chunks, this.factory, { toast: (t, w) => this.hud.toast(t, undefined, w ? 'warn' : undefined), smoke: (x, y, z) => this.smoke(x, y, z, false) });
     this.hud.tanks = () => this.transport.cars.filter((c) => VEHICLES[c.type]?.tank).map((c) => ({ name: VEHICLES[c.type].name, fuel: c.fuel, tank: VEHICLES[c.type].tank!, dist: Math.hypot(c.x - this.pos.x, c.z - this.pos.z), drive: c === this.transport.driving })).sort((a, b) => a.dist - b.dist);
     this.transport.load(st?.transport);
@@ -486,11 +508,16 @@ export class Game {
     this.bind();
     this.resize();
     this.selectSlot(0);
-    this.raf = requestAnimationFrame(this.frame);
+    this.life.add(this.loop, 'цикл');
+    this.initSystems();
+    this.loop.onTick(() => this.prof.measure('симуляция', () => this.tick()));
+    this.loop.onFrame(this.frame);
+    this.loop.onFps((f) => { if (this.fpsEl) this.fpsEl.textContent = `${f.toFixed(0)} FPS · ${settings.preset === 'custom' ? 'своя' : PRESETS[this.level].name.toLowerCase()}`; });
+    this.loop.start();
     // моды: onStart после входа в мир
     if (modHooks().start.length) setTimeout(() => this.runModHooks('start'), 500);
     // прогрев шейдеров через секунду после входа (и после смены графики — см. applyGfx)
-    this.warmT = window.setTimeout(() => this.warmShaders(), 1200);
+    this.warmT = this.life.timeout(() => this.warmShaders(), 1200) as unknown as number;
     // вид от первого лица запоминается: мышь захватится по первому клику
     if (settings.firstPerson) { this.fp = true; this.pitch = 0.1; this.hud.root.classList.add('fp', 'fp-free'); }
   }
@@ -504,10 +531,7 @@ export class Game {
   private warmShaders() {
     if (this.disposed) return;
     this.factory.prewarm();
-    const hidden: THREE.Object3D[] = [];
-    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    try { this.renderer.compile(this.scene, this.camera); } catch (e) { console.warn('warm', e); }
-    for (const o of hidden) o.visible = false;
+    warmup(this.renderer, this.scene, this.camera); // N1ks Engine
   }
 
   // ───────── настройки графики ─────────
@@ -517,8 +541,7 @@ export class Game {
     if (this.warmT) { clearTimeout(this.warmT); this.warmT = window.setTimeout(() => this.warmShaders(), 400); }
     const g = curGfx(), o = this.gfx;
     if (settings.preset !== 'custom') this.level = settings.preset === 'auto' ? autoState.level : settings.preset;
-    const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(Math.max(0.25, Math.min(3, dpr * g.res / 100)));
+    this.renderer.setPixelRatio(pixelRatioFor(g.res)); // N1ks Engine
     const shadowOn = g.shadow > 0;
     this.renderer.shadowMap.enabled = shadowOn;
     const type = g.shadowSoft === 'hard' ? THREE.BasicShadowMap : THREE.PCFShadowMap; // «мягкие» — тот же PCF с большим радиусом выборки
@@ -560,19 +583,14 @@ export class Game {
   /** Вызывается из настроек при любом изменении. */
   refreshSettings() {
     this.hud.refreshKeys();
-    if (settings.preset === 'auto') this.autoT = 0;
+    if (settings.preset === 'auto') this.autoQ.reset();
     this.applyGfx();
     audio.applyVolume();
   }
   private autoTune(dt: number) {
-    if (settings.preset !== 'auto' || this.chunks.pending > 0) return;
-    this.autoT += dt; this.autoHold = Math.max(0, this.autoHold - dt);
-    if (this.autoT < 4) return;
-    this.autoT = 0;
-    const i = PRESET_ORDER.indexOf(this.level), t = settings.autoFps;
-    let to = -1;
-    if (this.fps < t * 0.7 && i > 0) { to = i - 1; this.autoHold = 40; } // после понижения не повышаем сразу — без «качелей»
-    else if (this.autoHold <= 0 && this.fps > Math.min(t * 1.12, 57) && i < 2) to = i + 1; // «Ультра» только вручную
+    if (settings.preset !== 'auto') return;
+    // N1ks Engine: решение «вниз/вверх» с защитой от качелей; «Ультра» (3) — только вручную
+    const to = this.autoQ.step(dt, PRESET_ORDER.indexOf(this.level), this.fps, settings.autoFps, this.chunks.pending === 0);
     if (to < 0) return;
     autoState.level = PRESET_ORDER[to];
     this.applyGfx();
@@ -581,10 +599,10 @@ export class Game {
   // ───────── ввод ─────────
   private bind() {
     const on = <K extends keyof WindowEventMap>(t: EventTarget, ev: K | string, fn: (e: any) => void, opt?: AddEventListenerOptions) => {
-      t.addEventListener(ev, fn as EventListener, opt);
-      this.disposers.push(() => t.removeEventListener(ev, fn as EventListener, opt));
+      this.life.listen(t, ev, fn, opt);
     };
     const cv = this.renderer.domElement;
+    this.input = new Input(this.life, { accept: () => !this.paused, bindings: () => settings.keys });
     on(window, 'resize', () => this.resize());
     on(window, 'keydown', (e: KeyboardEvent) => {
       if (e.code === 'Tab' || e.code === 'F3') e.preventDefault();
@@ -601,7 +619,6 @@ export class Game {
         return;
       }
       if (this.paused) return;
-      this.keys.add(e.code);
       // бег двойным нажатием «вперёд» (Shift тоже работает): в Firefox/Zen Shift+ПКМ всегда открывает меню браузера
       if (e.code === k.forward) { const now = performance.now(); this.dashRun = now - this.fwdTap < 300; this.fwdTap = now; }
       if (e.code === k.inventory || e.code === 'Tab') { if (this.panel.open || this.buildMenu.open) this.closeUi(); this.toggleInv(!this.hud.invOpen); }
@@ -628,9 +645,9 @@ export class Game {
       else if (e.code === k.view) this.setFp(!this.fp);
       else if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= HOTBAR) this.selectSlot(n - 1); }
     });
-    on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.code); if (e.code === settings.keys.forward) this.dashRun = false; });
+    on(window, 'keyup', (e: KeyboardEvent) => { if (e.code === settings.keys.forward) this.dashRun = false; });
     // меню браузера/другое окно «съело» отпускание кнопок — сбрасываем всё зажатое, иначе камера и клавиши залипают
-    const release = () => { this.keys.clear(); this.lmb = false; this.dashRun = false; if (this.rmb) { this.rmb = null; this.unlock(); } };
+    const release = () => { this.lmb = false; this.dashRun = false; if (this.rmb) { this.rmb = null; this.unlock(); } };
     on(window, 'blur', release);
     on(document, 'visibilitychange', () => { if (document.hidden) release(); });
     // Управление как в Roblox: курсор свободный, камера — зажатая ПКМ (курсор прячется на время поворота).
@@ -742,13 +759,8 @@ export class Game {
   private lock() {
     document.body.classList.add('cam-drag'); // курсор прячется на время поворота
     if (!settings.camLock) return; // по умолчанию без захвата — браузер не показывает свою плашку
-    const cv = this.renderer.domElement as HTMLCanvasElement & { requestPointerLock(o?: { unadjustedMovement?: boolean }): Promise<void> | void };
     this.skipMove = 1;
-    // unadjustedMovement — «сырые» данные мыши без ускорения ОС (меньше рывков); если не поддерживается — обычный захват
-    try {
-      const p = cv.requestPointerLock({ unadjustedMovement: true });
-      if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => { try { const q = cv.requestPointerLock(); (q as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* */ } });
-    } catch { try { cv.requestPointerLock(); } catch { /* нет поддержки */ } }
+    this.input.lockPointer(this.renderer.domElement); // N1ks Engine: «сырая» мышь без ускорения ОС, иначе обычный захват
   }
   /** Вид от первого лица: включить/выключить (запоминается в настройках). */
   setFp(on: boolean) {
@@ -762,9 +774,8 @@ export class Game {
     this.hud.refreshKeys();
   }
   private fpLock() {
-    const cv = this.renderer.domElement as HTMLCanvasElement & { requestPointerLock(o?: { unadjustedMovement?: boolean }): Promise<void> | void };
     this.skipMove = 1;
-    try { const p = cv.requestPointerLock({ unadjustedMovement: true }); if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => { try { const q = cv.requestPointerLock(); (q as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* */ } }); } catch { try { cv.requestPointerLock(); } catch { /* нет поддержки */ } }
+    this.input.lockPointer(this.renderer.domElement);
   }
   private unlock() {
     document.body.classList.remove('cam-drag');
@@ -906,49 +917,40 @@ export class Game {
   }
 
   private resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    const cv = this.renderer.domElement;
-    cv.style.width = w + 'px'; cv.style.height = h + 'px';
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.post?.setSize(w, h);
+    fitView(this.renderer, this.camera, window.innerWidth, window.innerHeight, this.post); // N1ks Engine
   }
 
   // ───────── цикл ─────────
-  private frame = (now: number) => {
-    this.raf = requestAnimationFrame(this.frame);
-    if (settings.fpsCap > 0 && now - this.last < 1000 / settings.fpsCap - 1.5) return; // ограничение кадров
-    const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.last = now;
-    this.fpsAcc += dt; this.fpsN++;
-    if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (this.fpsEl) this.fpsEl.textContent = `${this.fps.toFixed(0)} FPS · ${settings.preset === 'custom' ? 'своя' : PRESETS[this.level].name.toLowerCase()}`; }
-
-    if (!this.paused || this.mp) {
-      this.acc += dt;
-      while (this.acc >= TICK) { this.tick(); this.acc -= TICK; }
-      this.updatePlayer(dt);
-      this.updateBuild();
-      this.updateGather(dt);
-      this.updateParticles(dt);
-      this.smokeFx.update(dt); this.rocketFx.update(dt);
-      this.updateCharFx(dt);
-      this.townT -= dt; if (this.townT <= 0) { this.townT = 1; this.updateTowns(false); }
-      this.creatures.update(dt);
-      this.sites.update(dt, this.pos.x, this.pos.z); this.updateMeteors(dt); // пакет «Мир»
-      this.transport.update(dt, this.pos.x, this.pos.z);
-      this.updateMegaVisual(dt);
-      this.achT -= dt; if (this.achT <= 0) { this.achT = 2; this.checkAchievements(); }
+  /**
+   * N1ks Engine: игра как набор систем. Порядок — порядок выполнения в кадре. 'sim' — только во время симуляции
+   * (не на паузе; в общем мире — всегда), 'always' — каждый кадр. Каждая система видна в профайлере (F3).
+   */
+  private initSystems() {
+    const S = this.systems, sched = new Schedule();
+    sched.every(1, () => this.updateTowns(false));            // города: раз в секунду
+    sched.every(2, () => this.checkAchievements());           // достижения: раз в 2 с
+    sched.every(60, () => void this.save(), { first: 60 });   // автосохранение: раз в минуту
+    S.add({ name: 'игрок', frame: (dt) => { this.pad = this.uiOpen ? null : readGamepad(); this.padJump = !!this.pad?.buttons[0]; this.updatePlayer(dt); } });
+    S.add({ name: 'стройка', frame: () => this.updateBuild() });
+    S.add({ name: 'добыча', frame: (dt) => this.updateGather(dt) });
+    S.add({ name: 'эффекты', frame: (dt) => { this.updateParticles(dt); this.smokeFx.update(dt); this.rocketFx.update(dt); this.updateCharFx(dt); } });
+    S.add({ name: 'существа', frame: (dt) => this.creatures.update(dt) });
+    S.add({ name: 'места', frame: (dt) => { this.sites.update(dt, this.pos.x, this.pos.z); this.updateMeteors(dt); } }); // пакет «Мир»
+    S.add({ name: 'транспорт', frame: (dt) => this.transport.update(dt, this.pos.x, this.pos.z) });
+    S.add({ name: 'мегапроекты', frame: (dt) => this.updateMegaVisual(dt) });
+    S.add({ name: 'рабочие', frame: (dt) => {
       this.combatCd -= dt;
       this.workers.setPlayer(this.pos);
       this.workers.update(dt, this.pos, (a) => { if (!this.auth || this.sandbox) return true; a *= Math.max(0.3, 1 - this.bonus.wage); if (this.money < a) return false; this.money -= a; return true; }); // wage — «Трудовой договор»
-      this.autoTune(dt);
-      this.saveT += dt;
-      if (this.saveT > 60) { this.saveT = 0; void this.save(); }
-    }
-    this.mp?.update(dt);
-    this.chunks.update(this.pos.x, this.pos.z, this.paused ? 2 : 5);
-    this.grassF.update(this.pos.x, this.pos.z);
+    } });
+    S.add({ name: 'расписание', frame: (dt) => { this.autoTune(dt); sched.update(dt); } });
+    S.add({ name: 'сеть', when: 'always', frame: (dt) => this.mp?.update(dt) });
+    S.add({ name: 'чанки', when: 'always', frame: () => { this.chunks.update(this.pos.x, this.pos.z, this.paused ? 2 : 5); this.grassF.update(this.pos.x, this.pos.z); } });
+  }
+
+  /** Кадр (N1ks Engine Loop вызывает его после тиков симуляции; ограничение FPS и счётчик — в движке). */
+  private frame = (dt: number, now: number) => {
+    this.systems.frame(dt, now); // N1ks Engine: системы мира по порядку (см. initSystems)
     this.updateCamera(dt);
     audio.setListener(this.camera.position.x, this.camera.position.z, this.yaw);
     if (!this.paused) {
@@ -962,26 +964,40 @@ export class Game {
     }
     {
       const b = this.chunks.biomeAt(this.pos.x, this.pos.z), zone = b === 3 || b === 4 ? 1 : b === 2 ? 2 : 0; // пустыня/солончак, горы
+      // видимая атмосфера: время и погода по настройкам игрока (игровые часы и погода мира не меняются)
+      const v = this.atmos.update(dt, settings.atmos, this.time, this.weather.type, this.weather.cur);
+      this.weather.vis = { rain: v.rain, sand: v.sand, wind: v.wind };
       this.weather.update(dt, this.camera.position, zone, this.sky.night, this.paused);
-      const w = this.weather.cur;
-      this.sky.overcast = w.overcast; this.sky.fogAmt = w.fog; this.sky.sand = w.tint; this.sky.flash = this.weather.flash;
+      this.sky.overcast = v.overcast; this.sky.fogAmt = v.fog; this.sky.sand = v.sand; this.sky.flash = v.flash ? this.weather.flash : 0;
+      // снегопад вокруг камеры (на видеокарте), метель — быстрее и с порывами
+      const su = this.snowU, gust = Math.max(0, Math.sin(now * 0.00021) * Math.sin(now * 0.00053 + 1)) * 1.2;
+      su.uTime.value = now / 1000; su.uWind.value.set(0.9 * v.wind, 0.3 * v.wind); su.uGust.value = gust * v.wind;
+      const blizzard = v.wind > 1.8;
+      this.snowfall.set(9000 * Math.min(1, v.snow) * curGfx().precip, this.camera.position, this.renderer.domElement.height / Math.tan((this.camera.fov * Math.PI) / 360) * 0.5, blizzard ? 1.7 : 1);
+      // ветер: слышно в непогоду, на высоте и в метель
+      const windK = Math.max(0, v.wind - 0.6) * 0.6 + v.snow * 0.3 + Math.max(0, (this.pos.y - 30) / 60);
+      if (!this.windSnd && windK > 0.08 && audio.started) this.windSnd = audio.wind();
+      this.windSnd?.setWind(Math.min(2, windK), gust * v.wind);
     }
     this.sky.smog += (Math.min(1, Math.max(0, (this.pollution.at(this.pos.x, this.pos.z) - 20) / 120)) - this.sky.smog) * Math.min(1, dt);
-    this.sky.update(this.time, this.pos, this.camera.position, now / 1000);
+    this.sky.update(this.atmos.t, this.pos, this.camera.position, now / 1000);
+    this.sky.sun.shadow.intensity = 1 - 0.7 * this.sky.overcast - 0.25 * this.sky.fogAmt;
+    TERRAIN_U.uCover.value = BLD_U.uCover.value = this.atmos.cover;
     _c.copy(this.sky.hemi.color).multiplyScalar(this.sky.hemi.intensity * 0.75).add(_c2.copy(this.sky.sun.color).multiplyScalar(this.sky.sun.intensity * 0.32));
     this.smokeFx.setLight(_c);
+    this.snowfall.setLight(_c2.copy(_c).multiplyScalar(1.1).addScalar(0.08));
     // материалы построек: время (вибрация, огонь), мокро после дождя, отражения по яркости неба
     BLD_U.uTime.value = now / 1000; WIND_U.uTime.value = now / 1000;
-    { const wt = this.weather.type, target = wt === 'storm' ? 1.4 : wt === 'rain' || wt === 'sand' ? 0.8 : wt === 'snow' ? 0.6 : 0.35; WIND_U.uWind.value += (target - WIND_U.uWind.value) * Math.min(1, dt * 0.3); this.smokeFx.wind.x = 0.25 + WIND_U.uWind.value * 0.8; }
-    { const rain = this.weather.type === 'rain' || this.weather.type === 'storm'; this.wet += ((rain ? 1 : 0) - this.wet) * Math.min(1, dt * (rain ? 0.08 : 0.012)); BLD_U.uWet.value = this.wet; TERRAIN_U.uWet.value = this.wet; }
+    { const target = Math.max(0.2, this.atmos.vis.wind * 0.55 + this.atmos.vis.rain * 0.3); WIND_U.uWind.value += (target - WIND_U.uWind.value) * Math.min(1, dt * 0.3); this.smokeFx.wind.x = 0.25 + WIND_U.uWind.value * 0.8; }
+    BLD_U.uWet.value = TERRAIN_U.uWet.value = this.atmos.wet;
     { const env = envFor(this.renderer), day = 1 - this.sky.night, k = (0.06 + 0.84 * day) * (1 - 0.35 * this.sky.overcast); this.factory.setEnv(env, k); this.sky.setWaterEnv(env, k * 0.3); }
     // экранный пульт закрывает весь мир: не рисуем сцену (станции продолжают работать в такте)
     if (this.plantConsole?.open) return;
-    this.factory.render(this.paused ? 0 : dt, this.acc / TICK, this.camera.position);
+    this.prof.measure('фабрика', () => this.factory.render(this.paused ? 0 : dt, this.loop.alpha, this.camera.position));
     this.updateLights(dt);
-    this.updateHud(dt);
+    this.prof.measure('интерфейс', () => this.updateHud(dt));
     this.post.setNight(this.sky.night);
-    this.post.render();
+    this.prof.measure('отрисовка', () => this.post.render());
   };
 
   /** Фиксированный шаг симуляции (20 раз/с) — сюда же позже придут машины и конвейеры. */
@@ -1041,7 +1057,9 @@ export class Game {
     const k = settings.keys, K = this.keys;
     if (this.transport.driving) {
       const c = this.transport.driving, act = !this.uiOpen && !this.dead;
-      const th = act ? (K.has(k.forward) ? 1 : 0) - (K.has(k.back) ? 1 : 0) : 0, st = act ? (K.has(k.right) ? 1 : 0) - (K.has(k.left) ? 1 : 0) : 0;
+      const P = this.pad;
+      const th = act ? Math.max(-1, Math.min(1, (K.has(k.forward) ? 1 : 0) - (K.has(k.back) ? 1 : 0) + (P ? P.rt - P.lt : 0))) : 0;
+      const st = act ? Math.max(-1, Math.min(1, (K.has(k.right) ? 1 : 0) - (K.has(k.left) ? 1 : 0) + (P?.lx ?? 0))) : 0;
       const lift = act ? (K.has(k.jump) ? 1 : 0) - (K.has(k.sprint) || K.has('ShiftRight') ? 1 : 0) : 0;   // дирижабль: вверх/вниз
       this.transport.drive(dt, th, st, (items) => {
         const pool = items ?? Object.values(ITEMS).filter((i) => i.fuel && i.id !== 'fuel_can').sort((a, b) => b.fuel! - a.fuel!).map((i) => i.id);
@@ -1061,23 +1079,31 @@ export class Game {
     if (active) {
       if (K.has(k.forward)) fz += 1; if (K.has(k.back)) fz -= 1;
       if (K.has(k.right)) fx += 1; if (K.has(k.left)) fx -= 1;
+      const P = this.pad;
+      if (P) {
+        fz -= P.ly; fx += P.lx;
+        // правый стик — камера (как мышь: чувствительность и инверсия из настроек)
+        const sens = 2.6 * settings.padSens * dt;
+        this.yaw -= P.rx * sens;
+        this.pitch = clamp(this.pitch + P.ry * sens * 0.75 * (settings.invertY ? -1 : 1), this.fp ? -1.45 : -0.25, 1.45);
+      }
     }
     const fwdX = -Math.sin(this.yaw), fwdZ = -Math.cos(this.yaw);
     let dx = fwdX * fz - fwdZ * fx, dz = fwdZ * fz + fwdX * fx;
     const len = Math.hypot(dx, dz);
-    let speed = (active && (K.has(k.sprint) || (this.dashRun && K.has(k.forward))) ? 8.2 : 5) * (1 + this.bonus.speed);
+    let speed = (active && (K.has(k.sprint) || (this.dashRun && K.has(k.forward)) || !!this.pad?.buttons[10]) ? 8.2 : 5) * (1 + this.bonus.speed);
     if (this.swim) speed *= 0.55;
     if (len > 0) { dx /= len; dz /= len; }
     const accel = this.grounded ? 14 : 5;
-    this.vel.x += (dx * speed * (len > 0 ? 1 : 0) - this.vel.x) * Math.min(1, accel * dt);
-    this.vel.z += (dz * speed * (len > 0 ? 1 : 0) - this.vel.z) * Math.min(1, accel * dt);
+    this.vel.x += (dx * speed * Math.min(1, len) - this.vel.x) * Math.min(1, accel * dt);
+    this.vel.z += (dz * speed * Math.min(1, len) - this.vel.z) * Math.min(1, accel * dt);
 
-    if (active && K.has(k.jump) && (this.grounded || this.swim)) {
+    if (active && (K.has(k.jump) || this.padJump) && (this.grounded || this.swim)) {
       if (this.swim) this.vel.y = 2.2; else { this.vel.y = 7.4; this.grounded = false; audio.jump(); this.fx.dust(this.pos.x, this.pos.y, this.pos.z, this.surf.color, 5, 0.9, 0.4); }
     }
     this.vel.y -= 22 * dt;
     // реактивный ранец: в воздухе зажат «прыжок»
-    if (this.hasJet && active && !this.grounded && !this.swim && K.has(k.jump)) {
+    if (this.hasJet && active && !this.grounded && !this.swim && (K.has(k.jump) || this.padJump)) {
       if (this.jetFuel <= 0 && this.inv.removeId('fuel_can', 1)) this.jetFuel = 60;
       if (this.jetFuel > 0) {
         this.jetFuel -= dt; this.flags.flew = true;
@@ -1706,7 +1732,6 @@ export class Game {
 
   // ───────── этап 6: достижения, телепорты, мегапроект ─────────
   flags: Record<string, boolean> = {};
-  private achT = 0;
   private achCtx(): AchCtx {
     const st = this.stats, mega = this.factory.list.find((b) => b.def.kind === 'mega');
     return {
@@ -2367,10 +2392,10 @@ export class Game {
     this.hud.setArmor(this.armor());
     const pol = this.pollution.at(this.pos.x, this.pos.z);
     this.hud.setTox(this.tox, this.tox > 0.5 || pol > 30);
-    this.hud.setTop(this.sandbox ? Infinity : this.money, this.day, this.time, `${BIOME_NAMES[this.chunks.biomeAt(this.pos.x, this.pos.z)]} · ${this.weather.name} · воздух ${Pollution.label(pol)}`);
+    this.hud.setTop(this.sandbox ? Infinity : this.money, this.day, this.time, `${BIOME_NAMES[this.chunks.biomeAt(this.pos.x, this.pos.z)]} · ${this.weather.name}${settings.atmos.weather !== 'dynamic' ? ` (у вас: ${WX_LABEL[settings.atmos.weather]})` : ''} · воздух ${Pollution.label(pol)}`);
     this.updateDriveHint();
     this.hud.setDebug(this.showDebug
-      ? `FPS ${this.fps.toFixed(0)} · графика: ${settings.preset === 'custom' ? 'своя' : PRESETS[this.level].name}${settings.preset === 'auto' ? ' (авто)' : ''}\nXYZ ${this.pos.x.toFixed(1)} ${this.pos.y.toFixed(1)} ${this.pos.z.toFixed(1)}\nчанки ${this.chunks.chunks.size} (+${this.chunks.pending}) · вызовы ${this.renderer.info.render.calls} · треуг. ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k\nseed ${this.world.seedText}`
+      ? `FPS ${this.fps.toFixed(0)} · графика: ${settings.preset === 'custom' ? 'своя' : PRESETS[this.level].name}${settings.preset === 'auto' ? ' (авто)' : ''}\nXYZ ${this.pos.x.toFixed(1)} ${this.pos.y.toFixed(1)} ${this.pos.z.toFixed(1)}\nчанки ${this.chunks.chunks.size} (+${this.chunks.pending}) · вызовы ${this.renderer.info.render.calls} · треуг. ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k\nseed ${this.world.seedText}\n— кадр по частям (N1ks Engine) —\n${this.prof.text(8)}`
       : null);
   }
 
@@ -2496,11 +2521,11 @@ export class Game {
   }
 
   async dispose() {
-    cancelAnimationFrame(this.raf); this.disposed = true; clearTimeout(this.warmT);
+    this.loop.stop(); this.disposed = true; clearTimeout(this.warmT);
     await this.save();
     this.mp?.dispose(); this.mp = null;
     this.unlock();
-    for (const d of this.disposers) d();
+    const rep = this.life.dispose(); // N1ks Engine: подписки, таймеры и цикл мира — в том же месте, где раньше снимались подписки
     this.hud.dispose();
     this.char.dispose(); this.fx.dispose(); this.smokeFx.dispose(); this.rocketFx.dispose(); this.post.dispose(); this.grassF.dispose(); this.jetSnd?.stop();
     for (const v of this.townBuilt.values()) { this.scene.remove(v.mesh); v.mesh.geometry.dispose(); }
@@ -2522,6 +2547,11 @@ export class Game {
     this.scene.remove(this.headLight);
     this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose();
     this.parts.geometry.dispose(); (this.parts.material as THREE.Material).dispose(); this.parts.dispose();
+    // N1ks Engine: «уборка» сцены — всё, что система забыла освободить
+    const swept = sweepScene(this.scene);
     this.renderer.renderLists.dispose();
+    const mem = gpuMemory(this.renderer);
+    (window as unknown as { __engineExit?: unknown }).__engineExit = { released: rep.released, errors: rep.errors.length, swept, mem };
+    if (import.meta.env.DEV) console.info('[engine] выход из мира:', rep.released, 'ресурсов, подобрано в сцене', swept, 'видеокарта', mem);
   }
 }

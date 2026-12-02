@@ -3,6 +3,7 @@
 export type Preset = 'auto' | 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type Level = Exclude<Preset, 'auto' | 'custom'>;
 import { DEFAULT_LOOK, type Look } from '../render/character';
+import { ATMOS_DEFAULTS, type AtmosOpts } from '../game/atmos';
 
 /** Подробные параметры графики. Пресет — это просто набор этих значений; любое ручное изменение → «Своя». */
 export interface Gfx {
@@ -23,14 +24,35 @@ export interface Gfx {
   post: number;         // постобработка: 0 — выкл, 1 — кино (тона, свечение, цвет, SMAA), 2 — кино + затенение в углах (AO)
 }
 
+/** Сцена главного меню (категория «Сцена меню»). */
+export interface MenuSceneOpts {
+  time: 'night' | 'twilight';
+  weather: 'clear' | 'snow' | 'heavy' | 'blizzard';
+  aurora: boolean;
+  fire: number;      // сила костра 0.3..1.5
+  wind: number;      // ветер 0..1.5
+  motion: boolean;   // покачивание камеры
+  sound: boolean;    // звуки костра и ветра
+  music: boolean;    // музыка в меню
+}
+export const MENU_SCENE_DEFAULTS: MenuSceneOpts = { time: 'night', weather: 'snow', aurora: true, fire: 1, wind: 0.6, motion: true, sound: true, music: true };
+
 export interface Settings {
   preset: Preset; gfx: Gfx; autoFps: number;
   volume: number; music: number; sfx: number;
+  /** Громкость: интерфейс, окружение (ветер, дождь), персонажи (шаги, голоса), интро, звук сцены меню. */
+  volUi: number; volAmb: number; volChars: number; volIntro: number; volScene: number;
   sens: number; invertY: boolean; camLock: boolean;
+  /** Чувствительность камеры на геймпаде. */ padSens: number;
+  /** Интерфейс и доступность: масштаб меню, крупный текст (0..2), анимации, облегчённые эффекты, язык. */
+  menuZoom: number; textSize: number; motion: 'auto' | 'full' | 'reduced' | 'off'; lowFx: boolean; lang: 'ru';
   /** вид от первого лица (клавиша V) */ firstPerson: boolean;
   fov: number; sprintFov: boolean; shake: number; fpsCap: number;
   bright: number; contrast: number; sat: number; uiScale: number; showFps: boolean;
   keys: Record<string, string>; look: Look;
+  menuScene: MenuSceneOpts;
+  /** Время суток и погода, которые видит игрок (на игру и других игроков не влияют). */
+  atmos: AtmosOpts;
 }
 
 export const ACTIONS: [id: string, label: string, def: string][] = [
@@ -60,16 +82,19 @@ const KEY = 'overclock.settings.v1';
 function defaults(): Settings {
   return {
     preset: 'auto', gfx: gfxOf('medium'), autoFps: 50,
-    volume: 0.7, music: 0.5, sfx: 1, sens: 1, invertY: false, camLock: false, firstPerson: false,
+    padSens: 1, menuZoom: 1, textSize: 0, motion: 'auto', lowFx: false, lang: 'ru',
+    volume: 0.7, music: 0.5, sfx: 1, volUi: 0.8, volAmb: 0.8, volChars: 1, volIntro: 0.9, volScene: 0.8, sens: 1, invertY: false, camLock: false, firstPerson: false,
     fov: 62, sprintFov: true, shake: 1, fpsCap: 0, bright: 1, contrast: 1, sat: 1, uiScale: 1, showFps: false,
     keys: Object.fromEntries(ACTIONS.map(([id, , d]) => [id, d])), look: { ...DEFAULT_LOOK },
+    menuScene: { ...MENU_SCENE_DEFAULTS },
+    atmos: { ...ATMOS_DEFAULTS },
   };
 }
 export function loadSettings(): Settings {
   const d = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw); return { ...d, ...s, gfx: { ...d.gfx, ...(s.gfx ?? {}) }, keys: { ...d.keys, ...(s.keys ?? {}) }, look: { ...d.look, ...(s.look ?? {}) } }; }
+    if (raw) { const s = JSON.parse(raw); return { ...d, ...s, gfx: { ...d.gfx, ...(s.gfx ?? {}) }, keys: { ...d.keys, ...(s.keys ?? {}) }, look: { ...d.look, ...(s.look ?? {}) }, menuScene: { ...d.menuScene, ...(s.menuScene ?? {}) }, atmos: { ...d.atmos, ...(s.atmos ?? {}) } }; }
   } catch { /* хранилище недоступно — работаем с настройками по умолчанию */ }
   return d;
 }

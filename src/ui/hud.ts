@@ -5,12 +5,8 @@ import { HOTBAR, type Inventory } from '../game/inventory';
 import { audio } from '../audio/audio';
 import { settings, keyName } from '../core/settings';
 
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (html) e.innerHTML = html;
-  return e;
-}
+import { el } from '@n1ks/engine'; // N1ks Engine: построитель элементов
+export { el };
 
 export class Hud {
   root = el('div', 'hud');

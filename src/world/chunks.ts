@@ -1,6 +1,7 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Стриминг чанков бесконечного мира: меш рельефа + инстансы природных объектов.
 import * as THREE from 'three';
+import { ChunkStreamer } from '@n1ks/engine';
 import { CHUNK, WorldGen, WATER_LEVEL, type NodeType, type CellInfo, type OreId, Biome, Tile } from './gen';
 
 export const ORE_IDS: (OreId | null)[] = [null, 'coal', 'iron', 'copper', 'stone', 'tin', 'clay', 'oil', 'uranium'];
@@ -49,7 +50,12 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _e = new THREE.Euler(), _col = new THREE.Color();
 
 export class ChunkManager {
-  chunks = new Map<string, Chunk>();
+  /** N1ks Engine: очередь подгрузки, бюджет кадра и выгрузка дальних чанков — в движке; здесь — как построить чанк. */
+  readonly stream: ChunkStreamer<Chunk> = new ChunkStreamer<Chunk>(CHUNK, {
+    build: (cx, cz): Chunk => { this.build(cx, cz); return this.chunks.get(ChunkManager.key(cx, cz))!; },
+    dispose: (c) => this.dispose(c),
+  }, { radius: 6 });
+  readonly chunks: Map<string, Chunk> = this.stream.chunks;
   /** «Память» карты: изображение 32×32 для каждого увиденного чанка. */
   readonly mapImages = new Map<string, ImageData>();
   /** Разведанные чанки (туман карты сохраняется между сессиями). */
@@ -77,14 +83,14 @@ export class ChunkManager {
     }
     this.mapImages.set(key, img);
   }
-  private queue: [number, number][] = [];
   private terrainMat: THREE.MeshLambertMaterial;
   readonly propMat: THREE.MeshLambertMaterial;
   /** Листва и трава — с ветром (персонаж и камни — на propMat без него). */
   readonly leafMat: THREE.MeshLambertMaterial;
   readonly rockMat: THREE.MeshLambertMaterial;
   private nodeGeo = new Map<NodeType, THREE.BufferGeometry>();
-  radius = 6;
+  get radius() { return this.stream.radius; }
+  set radius(r: number) { this.stream.radius = r; }
   /** Правки рельефа игроком: вершина 'x,z' → высота. */
   readonly edits = new Map<string, number>();
   /** Перекрасить чанк под загрязнение f (0 — чисто, 1 — сильно): трава желтеет, листва буреет. */
@@ -115,8 +121,7 @@ export class ChunkManager {
     for (const k of dirty) {
       const c = this.chunks.get(k);
       if (!c) continue;
-      this.dispose(c); this.chunks.delete(k);
-      this.build(c.cx, c.cz);
+      this.stream.rebuild(c.cx, c.cz);
     }
   }
   /** Клетки, где не ставятся природные объекты (города). */
@@ -129,7 +134,6 @@ export class ChunkManager {
   fieldGrass = false;
   /** Густота декоративной травы и цветов 0..1 (на ресурсы не влияет). */
   grass = 1;
-  private lastC = { x: 1e9, z: 1e9 };
 
   constructor(private scene: THREE.Scene, readonly gen: WorldGen, readonly removed: Set<string>) {
     this.terrainMat = new THREE.MeshLambertMaterial({ map: makeTerrainAtlas(), vertexColors: true });
@@ -142,7 +146,7 @@ export class ChunkManager {
   }
 
   static key(cx: number, cz: number) { return cx + ',' + cz; }
-  get pending() { return this.queue.length; }
+  get pending() { return this.stream.pending; }
 
   /** Высота рельефа с интерполяцией по треугольникам клетки (совпадает с мешем). */
   heightAt(x: number, z: number): number {
@@ -165,53 +169,18 @@ export class ChunkManager {
 
   update(px: number, pz: number, budgetMs = 5) {
     for (let i = 0; i < 4 && this.mapQ.length; i++) { const k = this.mapQ.pop()!; if (!this.mapImages.has(k)) this.mapOnly(k); }
-    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
-    if (ccx !== this.lastC.x || ccz !== this.lastC.z) {
-      this.lastC = { x: ccx, z: ccz };
-      this.requeue(ccx, ccz);
-    }
-    // бюджет кадра: следующий чанк начинаем, только если он (по скользящему среднему) успеет уложиться —
-    // раньше проверка шла только до начала постройки, и при 4 мс из 5 запускалась ещё одна на 5–8 мс
-    const t0 = performance.now(); let built = 0;
-    while (this.queue.length) {
-      const el = performance.now() - t0;
-      if (built > 0 && el + this.buildEma > budgetMs) break;
-      const [cx, cz] = this.queue.shift()!;
-      if (this.chunks.has(ChunkManager.key(cx, cz))) continue;
-      const a = performance.now(); this.build(cx, cz); built++;
-      this.buildEma = this.buildEma * 0.8 + (performance.now() - a) * 0.2;
-    }
+    this.stream.update(px, pz, budgetMs);
   }
-  /** Среднее время постройки одного чанка (мс). */
-  private buildEma = 4;
   /** Синхронно построить чанки вокруг точки (для старта). */
-  buildAround(px: number, pz: number, r: number) {
-    const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK);
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++)
-      if (!this.chunks.has(ChunkManager.key(ccx + dx, ccz + dz))) this.build(ccx + dx, ccz + dz);
-  }
-  setRadius(r: number) { this.radius = r; this.lastC = { x: 1e9, z: 1e9 }; }
+  buildAround(px: number, pz: number, r: number) { this.stream.buildAround(px, pz, r); }
+  setRadius(r: number) { this.stream.setRadius(r); }
   /** Тени от деревьев/камней — без пересборки чанков. */
   setPropShadows(on: boolean) { this.shadows = on; for (const c of this.chunks.values()) for (const p of c.props) p.im.castShadow = on && p.shadow; }
   /** Анизотропная фильтрация текстур земли и моделей. */
   setAniso(n: number) { for (const m of [this.terrainMat, this.propMat, this.leafMat]) if (m.map && m.map.anisotropy !== n) { m.map.anisotropy = n; m.map.needsUpdate = true; } }
   /** Пересобрать все загруженные чанки (после смены густоты травы). */
   rebuildAll() {
-    for (const [k, c] of this.chunks) { this.dispose(c); this.chunks.delete(k); }
-    this.lastC = { x: 1e9, z: 1e9 };
-  }
-
-  private requeue(ccx: number, ccz: number) {
-    const r = this.radius;
-    for (const [k, c] of this.chunks) {
-      if (Math.abs(c.cx - ccx) > r + 1 || Math.abs(c.cz - ccz) > r + 1) { this.dispose(c); this.chunks.delete(k); }
-    }
-    this.queue = [];
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-      if (dx * dx + dz * dz > (r + 0.5) * (r + 0.5)) continue;
-      if (!this.chunks.has(ChunkManager.key(ccx + dx, ccz + dz))) this.queue.push([ccx + dx, ccz + dz]);
-    }
-    this.queue.sort((a, b) => (a[0] - ccx) ** 2 + (a[1] - ccz) ** 2 - ((b[0] - ccx) ** 2 + (b[1] - ccz) ** 2));
+    this.stream.rebuildAll();
   }
 
   private dispose(c: Chunk) {
@@ -414,8 +383,7 @@ export class ChunkManager {
   }
 
   disposeAll() {
-    for (const c of this.chunks.values()) this.dispose(c);
-    this.chunks.clear();
+    this.stream.dispose();
     this.terrainMat.map?.dispose(); this.terrainMat.dispose();
     this.propMat.map?.dispose(); this.propMat.dispose(); this.leafMat.dispose(); this.rockMat.dispose();
     for (const g of this.nodeGeo.values()) g.dispose();

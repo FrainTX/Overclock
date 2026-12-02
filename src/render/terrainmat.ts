@@ -9,6 +9,8 @@ export const TERRAIN_U = {
   uSnow: { value: 54 },
   /** Мокро после дождя 0..1 (общий с постройками). */
   uWet: { value: 0 },
+  /** Снежный покров 0..1 (настройка «Время суток и погода»): снег ложится пятнами, потом сплошь. */
+  uCover: { value: 0 },
 };
 
 const VERT_PARS = /* glsl */`
@@ -34,6 +36,7 @@ varying vec4 vG1;
 varying vec4 vOre;
 uniform float uSnow;
 uniform float uWet;
+uniform float uCover;
 float tH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float tN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(tH(i), tH(i + vec2(1, 0)), u.x), mix(tH(i + vec2(0, 1)), tH(i + vec2(1, 1)), u.x), u.y); }
@@ -182,6 +185,11 @@ float tBump = 0.0; vec3 tGlow = vec3(0.0);
   // снежные шапки: выше снеговой линии и где снег держится (не на отвесе)
   float sline = uSnow + (tF(xz * 0.04) - 0.5) * 10.0;
   float snow = smoothstep(sline - 2.0, sline + 2.0, vWPos.y) * smoothstep(0.62, 0.34, slope);
+  if (uCover > 0.001) {
+    float patchN = tF(xz * 0.35) * 0.7 + tN(xz * 2.3) * 0.3;
+    float cov = smoothstep(1.0 - uCover * 1.35, 1.12 - uCover * 1.35, patchN) * smoothstep(0.7, 0.4, slope) * smoothstep(0.05, 0.6, vWPos.y);
+    snow = max(snow, cov);
+  }
   vec3 snowC = vec3(0.74, 0.77, 0.82) * (0.92 + 0.1 * tN(xz * 2.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, snowC, snow);
   tBump += snow * tN(xz * 1.5) * 0.03;
@@ -202,7 +210,7 @@ const FRAG_NORMAL = /* glsl */`
 export function terrainShader(m: THREE.MeshLambertMaterial, detail: () => number) {
   m.onBeforeCompile = (sh) => {
     sh.defines = { ...(sh.defines ?? {}), TQ: detail() };
-    sh.uniforms.uSnow = TERRAIN_U.uSnow; sh.uniforms.uWet = TERRAIN_U.uWet;
+    sh.uniforms.uSnow = TERRAIN_U.uSnow; sh.uniforms.uWet = TERRAIN_U.uWet; sh.uniforms.uCover = TERRAIN_U.uCover;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
@@ -216,14 +224,19 @@ export function terrainShader(m: THREE.MeshLambertMaterial, detail: () => number
 }
 
 /** Ветер для деревьев, кустов и травы: крона и верх стебля качаются (сильнее в грозу). */
-export const WIND_U = { uTime: { value: 0 }, uWind: { value: 0.4 } };
+export const WIND_U = { uTime: { value: 0 }, uWind: { value: 0.4 }, uCover: TERRAIN_U.uCover };
 export function windShader(m: THREE.MeshLambertMaterial, wind = true) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = WIND_U.uTime; sh.uniforms.uWind = WIND_U.uWind;
+    sh.uniforms.uTime = WIND_U.uTime; sh.uniforms.uWind = WIND_U.uWind; sh.uniforms.uCover = WIND_U.uCover;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; varying vec3 vNp;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; varying vec3 vNp; varying float vUpY;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vNp = transformed;
+{ vec3 n0 = objectNormal;
+#ifdef USE_INSTANCING
+  n0 = mat3(instanceMatrix) * n0;
+#endif
+  vUpY = normalize(mat3(modelMatrix) * n0).y; }
 #ifdef USE_INSTANCING
 vNp += instanceMatrix[3].xyz * 1.7;
 ${wind ? `{
@@ -239,7 +252,7 @@ ${wind ? `{
     // листва — пятнами (просветы, тени листьев), камень — зерно и тёмные трещины
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vNp;
+varying vec3 vNp; varying float vUpY; uniform float uCover;
 float nh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float nn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(nh(i), nh(i + vec3(1, 0, 0)), f.x), mix(nh(i + vec3(0, 1, 0)), nh(i + vec3(1, 1, 0)), f.x), f.y),
@@ -247,7 +260,8 @@ float nn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${wind
     ? 'diffuseColor.rgb *= 0.72 + 0.42 * nn(vNp * 3.2) * (0.7 + 0.3 * nn(vNp * 9.0)) + 0.08 * smoothstep(0.6, 0.9, vNp.y * 0.0 + nn(vNp * 1.3));'
-    : '{ float gr = nn(vNp * 6.0) * 0.6 + nn(vNp * 17.0) * 0.4; float cr = smoothstep(0.04, 0.0, abs(nn(vNp * 2.2) - 0.5)); diffuseColor.rgb *= (0.8 + 0.32 * gr) * (1.0 - cr * 0.45); }'}`);
+    : '{ float gr = nn(vNp * 6.0) * 0.6 + nn(vNp * 17.0) * 0.4; float cr = smoothstep(0.04, 0.0, abs(nn(vNp * 2.2) - 0.5)); diffuseColor.rgb *= (0.8 + 0.32 * gr) * (1.0 - cr * 0.45); }'}
+if (uCover > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uCover * smoothstep(${wind ? '0.3, 0.75' : '0.45, 0.85'}, vUpY + (nn(vNp * 4.0) - 0.5) * 0.3));`);
   };
   m.customProgramCacheKey = () => 'oc-nature-' + (wind ? 'leaf' : 'rock');
 }

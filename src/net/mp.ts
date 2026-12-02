@@ -1,4 +1,5 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
+import { createApi, JsonSocket, type Msg } from '@n1ks/engine';
 // Мультиплеер: аккаунт (логин + пароль), список общих миров и соединение с комнатой.
 import type { WorldSave } from '../save/db';
 
@@ -20,20 +21,13 @@ function setAccount(a: Account | null) { try { if (a) localStorage.setItem(KEY, 
 
 export interface MpWorld { id: string; code: string; name: string; difficulty: string; seedText: string; owner: string; mine: boolean; created: number; played: number; members: number; online: string[] }
 
-async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const a = account();
-  let r: Response;
-  try {
-    r = await fetch(MP_BASE + '/api' + path, {
-      method, headers: { 'content-type': 'application/json', 'x-oc-proto': MP_PROTO, ...(a ? { authorization: 'Bearer ' + a.token } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch { throw new Error('Сервер мультиплеера недоступен. Проверьте интернет.'); }
-  const j = await r.json().catch(() => ({ error: 'Сервер ответил ошибкой ' + r.status }));
-  if (r.status === 401 && a && !path.startsWith('/log')) setAccount(null);
-  if (!r.ok) throw new Error(j.error ?? 'Ошибка ' + r.status);
-  return j as T;
-}
+// N1ks Engine: JSON-клиент API (ошибки сервера → понятный текст; 401 — выход из аккаунта)
+const api = createApi({
+  base: MP_BASE + '/api',
+  headers: () => { const a = account(); return { 'x-oc-proto': MP_PROTO, ...(a ? { authorization: 'Bearer ' + a.token } : {}) }; },
+  onStatus: (st, path) => { if (st === 401 && account() && !path.startsWith('/log')) setAccount(null); },
+  offline: 'Сервер мультиплеера недоступен. Проверьте интернет.',
+});
 export async function register(name: string, pass: string) { const a = await api<Account>('/register', 'POST', { name, pass }); setAccount(a); return a; }
 export async function login(name: string, pass: string) { const a = await api<Account>('/login', 'POST', { name, pass }); setAccount(a); return a; }
 export async function logout() { try { await api('/logout', 'POST'); } catch { /* всё равно выходим */ } setAccount(null); }
@@ -44,40 +38,14 @@ export const leaveWorld = (id: string) => api('/worlds/' + id, 'DELETE');
 
 export interface Peer { id: string; name: string; look: unknown; pos?: unknown }
 export interface Hello { you: { id: string; name: string }; host: boolean; hostId: string; players: Peer[]; world: WorldSave & { state: any } }
-type Msg = { t: string; [k: string]: any };
-
-/** Живое соединение с миром. Сообщения до подключения игры копятся в очереди. */
-export class MpSession {
-  private ws!: WebSocket;
-  private queue: Msg[] = [];
-  private handler: ((m: Msg) => void) | null = null;
-  closed = false;
-  onClose: (why: string) => void = () => {};
-  static async open(worldId: string, look: unknown): Promise<{ s: MpSession; hello: Hello }> {
+/** Живое соединение с миром (N1ks Engine JsonSocket): приветствие, очередь до подключения игры, причина отключения. */
+export type MpSession = JsonSocket;
+export const MpSession = {
+  async open(worldId: string, look: unknown): Promise<{ s: MpSession; hello: Hello }> {
     if (!account()) throw new Error('Нужно войти в аккаунт');
     // в адрес сокета идёт не токен, а одноразовый билет на 30 секунд
     const { ticket } = await api<{ ticket: string }>('/ticket', 'POST');
-    const s = new MpSession();
     const url = MP_BASE.replace(/^http/, 'ws') + '/ws?ticket=' + encodeURIComponent(ticket) + '&world=' + encodeURIComponent(worldId) + '&look=' + encodeURIComponent(JSON.stringify(look));
-    return new Promise((ok, bad) => {
-      const ws = new WebSocket(url);
-      s.ws = ws;
-      let done = false;
-      const to = setTimeout(() => { if (!done) { done = true; ws.close(); bad(new Error('Сервер не ответил. Попробуйте ещё раз.')); } }, 15000);
-      ws.onmessage = (ev) => {
-        let m: Msg; try { m = JSON.parse(ev.data); } catch { return; }
-        if (!done && m.t === 'hello') { done = true; clearTimeout(to); ok({ s, hello: m as unknown as Hello }); return; }
-        if (m.t === 'kick') { s.kickWhy = m.why; return; }
-        if (s.handler) s.handler(m); else s.queue.push(m);
-      };
-      ws.onclose = () => {
-        if (!done) { done = true; clearTimeout(to); bad(new Error('Не удалось подключиться к миру')); return; }
-        if (!s.closed) { s.closed = true; s.onClose(s.kickWhy ?? 'Связь с сервером потеряна'); }
-      };
-    });
-  }
-  kickWhy: string | null = null;
-  listen(fn: (m: Msg) => void) { this.handler = fn; const q = this.queue; this.queue = []; for (const m of q) fn(m); }
-  send(m: Msg) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
-  close() { this.closed = true; try { this.ws.close(); } catch { /* уже закрыто */ } }
-}
+    return JsonSocket.open<Hello & Msg>(url, { texts: { failed: 'Не удалось подключиться к миру' } });
+  },
+};

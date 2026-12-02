@@ -1,0 +1,10 @@
+Музыка OVERCLOCK (свободные лицензии):
+
+intro_icy_realm.ogg — «Icy Realm (Seven and Eight)», автор cynicmusic (cynicmusic.com, pixelsphere.org).
+  Лицензия CC0. https://opengameart.org/content/icy-realm-seven-and-eight
+
+menu_snow.ogg — «Snow Theme» (slowed loop), автор Cleyton Kauffman (https://soundcloud.com/cleytonkauffman).
+  Лицензия CC0. https://opengameart.org/content/snow-theme
+
+menu_theme.ogg — прежняя тема меню (см. историю проекта).
+Громкость нормализована (ffmpeg loudnorm), формат — Ogg Vorbis.

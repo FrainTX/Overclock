@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="версия" src="https://img.shields.io/badge/версия-0.23.0-ffb23e?style=flat-square">
+  <img alt="версия" src="https://img.shields.io/badge/версия-0.24.0-ffb23e?style=flat-square">
   <img alt="исследований" src="https://img.shields.io/badge/исследований-1006-7fd4ff?style=flat-square">
   <img alt="построек" src="https://img.shields.io/badge/построек-218-7fd4ff?style=flat-square">
   <img alt="лицензия" src="https://img.shields.io/badge/лицензия-source--available-d0641e?style=flat-square">

@@ -1,5 +1,6 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 import './ds.css';
+import './theme-ny.css';
 import { titleEl, setTitleHeat } from './title';
 import { newsPanel, loadNews, unseenCount, coverEl } from './news';
 // Главное меню: список миров, создание мира (seed + сложность), настройки, пауза.
@@ -270,12 +271,13 @@ export function settingsPanel(onChange: () => void, onBack: () => void): HTMLEle
       slider('Масштаб интерфейса в игре', 'Панель предметов, полоски, подсказки', 0.75, 1.5, 0.05, () => settings.uiScale, (v) => { settings.uiScale = v; }, pct);
       seg('Размер текста', 'Описания, подсказки, тексты новостей', [[0, 'Обычный'], [1, 'Крупный'], [2, 'Очень крупный']], () => settings.textSize, (v) => { settings.textSize = v; });
       group('Движение и эффекты');
+      seg('Оформление', '«Авто» — новогоднее с 1 декабря по 20 января, в остальное время обычное', [['auto', 'Авто'], ['ny', 'Новогоднее'], ['classic', 'Обычное']], () => settings.theme, (v) => { settings.theme = v; });
       seg('Анимации интерфейса', '«Сниженные» — без бликов, покачиваний и повторяющихся движений', [['auto', 'Как в системе'], ['full', 'Полные'], ['reduced', 'Сниженные'], ['off', 'Выключены']], () => settings.motion, (v) => { settings.motion = v; });
       toggle('Облегчённые эффекты', 'Без размытия «стекла» и свечений — легче для слабых видеокарт и глаз', () => settings.lowFx, (v) => { settings.lowFx = v; });
       toggle('Счётчик FPS', 'Маленький счётчик в углу экрана', () => settings.showFps, (v) => { settings.showFps = v; }, 'Показывать');
       group('Язык');
       pick('Язык', 'Другие языки появятся позже', [['ru', 'Русский']], () => settings.lang, (v) => { settings.lang = v; });
-      const reset = btn('Сбросить интерфейс', 'ghost', () => { Object.assign(settings, { menuZoom: 1, uiScale: 1, textSize: 0, motion: 'auto', lowFx: false, showFps: false }); commit(); render(); });
+      const reset = btn('Сбросить интерфейс', 'ghost', () => { Object.assign(settings, { menuZoom: 1, uiScale: 1, textSize: 0, motion: 'auto', lowFx: false, showFps: false, theme: 'auto' }); commit(); render(); });
       reset.classList.add('set-reset'); box.append(reset);
     } else if (setTab === 'menu') {
       const M = settings.menuScene;

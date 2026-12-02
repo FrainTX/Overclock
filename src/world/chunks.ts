@@ -12,6 +12,7 @@ const TC = TILE_COLORS();
 import { NODES } from '../data/nodes';
 import { hash2 } from '../core/util';
 import { terrainShader, windShader } from '../render/terrainmat';
+import { treeVariants, treeVariant, treeMaterials } from './treeModels';
 /** Тайл → материал земли в шейдере: 0 трава, 1 лес, 2 сухая трава, 3 песок, 4 пустыня, 5 почва, 6 камень, 7 соль; −1 — руда (атлас). */
 const GROUND: number[] = [];
 { const m: [number, number][] = [[Tile.Grass, 0], [Tile.ForestGrass, 1], [Tile.DryGrass, 2], [Tile.Sand, 3], [Tile.DesertSand, 4], [Tile.Dirt, 5], [Tile.Mud, 5], [Tile.Clay, 5], [Tile.Rock, 6], [Tile.Gravel, 6], [Tile.Snow, 6], [Tile.Salt, 7]];
@@ -89,6 +90,8 @@ export class ChunkManager {
   readonly leafMat: THREE.MeshLambertMaterial;
   readonly rockMat: THREE.MeshLambertMaterial;
   private nodeGeo = new Map<NodeType, THREE.BufferGeometry>();
+  /** Кора и листва деревьев из Blender (если модели загрузились). */
+  private treeMat: [THREE.MeshLambertMaterial, THREE.MeshLambertMaterial] | null = null;
   get radius() { return this.stream.radius; }
   set radius(r: number) { this.stream.radius = r; }
   /** Правки рельефа игроком: вершина 'x,z' → высота. */
@@ -143,6 +146,7 @@ export class ChunkManager {
     this.leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); windShader(this.leafMat, true);
     this.rockMat = new THREE.MeshLambertMaterial({ vertexColors: true }); windShader(this.rockMat, false);
     for (const t of Object.keys(NODES) as NodeType[]) this.nodeGeo.set(t, NODES[t].build());
+    if (treeVariants('oak')) this.treeMat = treeMaterials();
   }
 
   static key(cx: number, cz: number) { return cx + ',' + cz; }
@@ -311,10 +315,16 @@ export class ChunkManager {
     c.group.add(mesh);
     c.terrain = mesh; c.baseCol = col.slice(); c.tiles = tiles;
 
-    for (const [type, arr] of byType) {
+    for (const [type, all] of byType) {
       const def = NODES[type];
       const leafy = LEAFY.has(type);
-      const im = new THREE.InstancedMesh(this.nodeGeo.get(type)!, leafy ? this.leafMat : this.rockMat, arr.length);
+      // деревья из Blender: несколько вариантов, вариант зависит от места (одинаков у всех игроков)
+      const tv = this.treeMat ? treeVariants(type) : undefined;
+      const groups: [THREE.BufferGeometry, WorldNode[]][] = tv ? tv.map((g) => [g, []]) : [[this.nodeGeo.get(type)!, all]];
+      if (tv) for (const nd of all) groups[treeVariant(nd.x, nd.z, tv.length)][1].push(nd);
+      for (const [geo, arr] of groups) {
+      if (!arr.length) continue;
+      const im = new THREE.InstancedMesh(geo, tv ? this.treeMat! : leafy ? this.leafMat : this.rockMat, arr.length);
       im.castShadow = this.shadows && def.shadow;
       im.receiveShadow = true;
       arr.forEach((nd, i) => {
@@ -330,6 +340,7 @@ export class ChunkManager {
       im.computeBoundingSphere();
       c.group.add(im);
       c.props.push({ im, base: (im.instanceColor!.array as Float32Array).slice(), leafy: ['oak', 'pine', 'birch', 'bush', 'grass', 'flower', 'cactus'].includes(type), shadow: def.shadow });
+    }
     }
     this.chunks.set(ChunkManager.key(cx, cz), c);
     this.mapImages.set(ChunkManager.key(cx, cz), img);
@@ -385,7 +396,7 @@ export class ChunkManager {
   disposeAll() {
     this.stream.dispose();
     this.terrainMat.map?.dispose(); this.terrainMat.dispose();
-    this.propMat.map?.dispose(); this.propMat.dispose(); this.leafMat.dispose(); this.rockMat.dispose();
+    this.propMat.map?.dispose(); this.propMat.dispose(); this.leafMat.dispose(); this.rockMat.dispose(); this.treeMat?.forEach((m) => m.dispose());
     for (const g of this.nodeGeo.values()) g.dispose();
   }
 }

@@ -46,6 +46,7 @@ export interface Settings {
   /** Чувствительность камеры на геймпаде. */ padSens: number;
   /** Интерфейс и доступность: масштаб меню, крупный текст (0..2), анимации, облегчённые эффекты, язык. */
   menuZoom: number; textSize: number; motion: 'auto' | 'full' | 'reduced' | 'off'; lowFx: boolean; lang: 'ru';
+  /** Оформление: «авто» — новогоднее с 1 декабря по 20 января, иначе обычное. */ theme: 'auto' | 'ny' | 'classic';
   /** вид от первого лица (клавиша V) */ firstPerson: boolean;
   fov: number; sprintFov: boolean; shake: number; fpsCap: number;
   bright: number; contrast: number; sat: number; uiScale: number; showFps: boolean;
@@ -82,7 +83,7 @@ const KEY = 'overclock.settings.v1';
 function defaults(): Settings {
   return {
     preset: 'auto', gfx: gfxOf('medium'), autoFps: 50,
-    padSens: 1, menuZoom: 1, textSize: 0, motion: 'auto', lowFx: false, lang: 'ru',
+    padSens: 1, menuZoom: 1, textSize: 0, motion: 'auto', lowFx: false, lang: 'ru', theme: 'auto',
     volume: 0.7, music: 0.5, sfx: 1, volUi: 0.8, volAmb: 0.8, volChars: 1, volIntro: 0.9, volScene: 0.8, sens: 1, invertY: false, camLock: false, firstPerson: false,
     fov: 62, sprintFov: true, shake: 1, fpsCap: 0, bright: 1, contrast: 1, sat: 1, uiScale: 1, showFps: false,
     keys: Object.fromEntries(ACTIONS.map(([id, , d]) => [id, d])), look: { ...DEFAULT_LOOK },

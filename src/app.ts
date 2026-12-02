@@ -1,6 +1,7 @@
 // © 2026 N1ks Studio. OVERCLOCK — исходный код открыт для просмотра, все права защищены. Лицензия: LICENSE.md
 // Точка входа: «нажмите, чтобы начать» → интро N1ks Studio → меню → игра.
 import { createRenderer } from '@n1ks/engine';
+import { loadTrees } from './world/treeModels';
 import './ui/styles.css';
 import { playIntro } from './ui/intro/director';
 import { cipherEl } from './ui/cipher';
@@ -65,6 +66,7 @@ async function startGame(w: WorldSave, then?: () => void) {
   const loading = el('div', 'loading', '<div class="spinner"></div><span>Генерация мира…</span>');
   ui.append(loading);
   await new Promise((r) => setTimeout(r, 60)); // дать отрисоваться экрану загрузки
+  await loadTrees(); // деревья из Blender (один раз; при ошибке — старые)
   backdrop.stop(true); // сцена меню освобождает видеопамять до создания мира
   game = new Game(renderer, ui, w);
   game.onPause = (p) => pause.show(p);

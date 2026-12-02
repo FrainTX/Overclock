@@ -160,7 +160,8 @@ export class Hud {
   }
 
   refresh() {
-    this.hotbar.replaceChildren(...Array.from({ length: HOTBAR }, (_, i) => this.slotEl(i)));
+    // гирлянда новогоднего оформления (видна только с html.theme-ny): провод, лампочки и два слоя мерцания
+    this.hotbar.replaceChildren(...Array.from({ length: HOTBAR }, (_, i) => this.slotEl(i)), el('div', 'ny-garland', '<i></i><i></i>'));
     if (this.invOpen) {
       const grid = el('div', 'inv-grid');
       for (let i = HOTBAR; i < this.inv.slots.length; i++) grid.append(this.slotEl(i));

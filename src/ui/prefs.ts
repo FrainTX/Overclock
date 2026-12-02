@@ -15,7 +15,16 @@ export function applyUiPrefs() {
   // меню масштабируется с высотой экрана (на 1440p и 4K не мельчит), плюс ручной «Масштаб меню»
   const auto = Math.max(1, Math.min(1.7, innerHeight / 900));
   h.style.setProperty('--ui-zoom', (auto * Math.max(0.75, Math.min(1.4, s.menuZoom || 1))).toFixed(3));
+  h.classList.toggle('theme-ny', nyTheme());
   h.lang = s.lang;
+}
+
+/** Новогоднее оформление: включено вручную или по дате (1 декабря — 20 января). */
+export function nyTheme(d = new Date()) {
+  if (settings.theme === 'ny') return true;
+  if (settings.theme === 'classic') return false;
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 || (m === 0 && day <= 20);
 }
 
 addEventListener('resize', () => applyUiPrefs());

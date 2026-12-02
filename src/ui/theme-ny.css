@@ -1,0 +1,132 @@
+/* © 2026 N1ks Studio. OVERCLOCK — все права защищены. Лицензия: LICENSE.md */
+/* OVERCLOCK — новогоднее оформление «Морозная смена» (включается классом html.theme-ny, см. prefs.ts).
+   Принципы: тёмно-синее морозное стекло вместо тёплого коричневого, шампанское золото — главный акцент,
+   брусничный красный и хвойный зелёный — только в мелочах (гирлянда, значки). Снежинка — геометрическая,
+   нарисована вручную (SVG), без эмодзи. Всё праздничное — тонко и в одном месте, не мешает играть. */
+
+html.theme-ny {
+  --text: #eef3fa; --text-2: #c3cfdd; --text-3: #8a9bb0; --dim: #9aabbf;
+  --amber: #e9c47c; --amber-2: #d39f4c; --amber-3: #f6e3b8; --accent: #e9c47c; --accent-d: #c99643;
+  --holly: #d9524b; --pine: #4bb487; --ice: #a8d8ff; --red: #ef6a5f; --green: #5fcf8f; --blue: #79b8ef;
+  --glass: rgba(11, 17, 29, 0.8); --glass-2: rgba(14, 21, 35, 0.9); --glass-hi: rgba(220, 235, 255, 0.05);
+  --stroke: rgba(196, 220, 255, 0.11); --stroke-2: rgba(196, 220, 255, 0.21); --line: var(--stroke); --line2: var(--stroke-2);
+  --panel: rgba(13, 20, 33, 0.92);
+  --ny-glass: linear-gradient(180deg, rgba(20, 29, 47, 0.93), rgba(10, 15, 26, 0.94));
+  --ny-glass-soft: linear-gradient(180deg, rgba(20, 29, 47, 0.86), rgba(10, 15, 26, 0.88));
+  --ny-gold: linear-gradient(180deg, #f8e2ad, #e7bf72 55%, #cf9a45);
+  --ny-gold-hi: linear-gradient(180deg, #fde9bd, #efca80 55%, #d9a550);
+  --ny-flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Cg id='a'%3E%3Cpath d='M0-10.5V10.5M0-6.6l-2.7-2.7M0-6.6l2.7-2.7M0 6.6l-2.7 2.7M0 6.6l2.7 2.7'/%3E%3C/g%3E%3Cuse href='%23a' transform='rotate(60)'/%3E%3Cuse href='%23a' transform='rotate(120)'/%3E%3C/svg%3E");
+  /* снежная кромка: ровный край сверху, неровные «натёки» снизу */
+  --ny-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 14' preserveAspectRatio='none'%3E%3Cpath d='M0 4C20 1.5 40 1.5 60 3.5S100 5 120 2.5S165 1.5 180 3.8S220 4.5 240 4V8H214C213 8 213 12.5 210.5 12.5C208 12.5 208 8 207 8H150C149 8 149.5 10.5 147.5 10.5C145.5 10.5 146 8 145 8H88C87 8 87 13 84 13C81 13 81 8 80 8H30C29 8 29.5 10 27.8 10C26 10 26.5 8 25.5 8H0Z'/%3E%3C/svg%3E");
+}
+
+/* ───────── панели и окна (меню и игра) ───────── */
+html.theme-ny .panel, html.theme-ny .menu .panel { background: var(--ny-glass) !important;
+  box-shadow: inset 0 0 0 1px var(--stroke), inset 0 1px 0 rgba(220, 236, 255, 0.09), 0 30px 80px -24px rgba(0, 4, 14, 0.9) !important; }
+:where(html.theme-ny .panel) { position: relative; }   /* нулевая специфичность: у окон со своим position (исследования, стройка) он сохраняется */
+html.theme-ny .panel::before { content: ""; position: absolute; z-index: 2; left: 6px; right: 6px; top: -4px; height: 13px; pointer-events: none;
+  background: linear-gradient(180deg, #ffffff 30%, #d9e6f5);
+  -webkit-mask: var(--ny-snow) 0 0 / 240px 100% repeat-x, linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); -webkit-mask-composite: source-in;
+  mask: var(--ny-snow) 0 0 / 240px 100% repeat-x, linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask-composite: intersect;
+  filter: drop-shadow(0 1.5px 1px rgba(0, 10, 30, 0.5)); }
+html.theme-ny .panel-head { border-bottom-color: var(--stroke); }
+html.theme-ny .panel-head h2, html.theme-ny .menu .panel h2 { display: inline-flex; align-items: center; gap: 12px; color: #f7faff; }
+html.theme-ny .panel-head h2::before, html.theme-ny .pause-panel h2::before { content: ""; flex: none; width: 0.78em; height: 0.78em; background: var(--amber); -webkit-mask: var(--ny-flake) center / contain no-repeat; mask: var(--ny-flake) center / contain no-repeat; }
+html.theme-ny .panel-head::after { background: linear-gradient(90deg, var(--amber), rgba(233, 196, 124, 0)); width: 96px; height: 1.5px; }
+html.theme-ny .panel h3, html.theme-ny .menu .panel h3 { color: var(--amber) !important; }
+html.theme-ny .panel-head span, html.theme-ny .panel-note { color: var(--text-3); }
+
+/* кнопки, вкладки, сегменты */
+html.theme-ny .btn { background: rgba(200, 222, 255, 0.06); box-shadow: inset 0 0 0 1px var(--stroke-2); }
+html.theme-ny .btn:hover { background: rgba(200, 222, 255, 0.11); box-shadow: inset 0 0 0 1px rgba(200, 225, 255, 0.36); }
+html.theme-ny .btn:focus-visible { box-shadow: inset 0 0 0 1px var(--stroke-2), 0 0 0 3px rgba(233, 196, 124, 0.5); }
+html.theme-ny .btn.primary { color: #1a1508; background: var(--ny-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 0 rgba(120, 76, 10, 0.32), 0 8px 24px -12px rgba(233, 190, 110, 0.75); }
+html.theme-ny .btn.primary:hover { background: var(--ny-gold-hi); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -2px 0 rgba(120, 76, 10, 0.32), 0 10px 30px -10px rgba(240, 200, 120, 0.9); }
+html.theme-ny .btn.ghost { background: transparent; box-shadow: none; }
+html.theme-ny .btn.ghost:hover { background: rgba(200, 222, 255, 0.08); }
+html.theme-ny .tabs, html.theme-ny .seg { background: rgba(2, 6, 14, 0.38); box-shadow: inset 0 0 0 1px var(--stroke); }
+html.theme-ny .tab:hover, html.theme-ny .seg-b:hover { background: rgba(200, 222, 255, 0.07); }
+html.theme-ny .tab.sel { color: #1a1508; background: var(--ny-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px -10px rgba(233, 190, 110, 0.9); }
+html.theme-ny .seg-b.sel { color: #fff; background: rgba(233, 196, 124, 0.18); box-shadow: inset 0 0 0 1px rgba(233, 196, 124, 0.6); }
+html.theme-ny input[type="text"], html.theme-ny select, html.theme-ny .nsel-head { background: rgba(2, 6, 14, 0.45); }
+html.theme-ny input[type="text"]:focus { box-shadow: 0 0 0 3px rgba(233, 196, 124, 0.2); }
+html.theme-ny ::-webkit-scrollbar-thumb { background: rgba(196, 220, 255, 0.22) !important; }
+
+/* диалоги, подсказки, уведомления, загрузка */
+html.theme-ny .nmodal { background: linear-gradient(180deg, rgba(22, 32, 52, 0.98), rgba(11, 17, 29, 0.98)); }
+html.theme-ny .nmodal-back { background: rgba(2, 5, 12, 0.6); }
+html.theme-ny .ntip, html.theme-ny .tooltip { background: rgba(14, 21, 35, 0.97); }
+html.theme-ny .tooltip small { color: var(--amber); }
+html.theme-ny .toast { background: var(--ny-glass); }
+html.theme-ny .loading { background: radial-gradient(900px 600px at 50% 45%, rgba(18, 30, 52, 0.95), rgba(3, 6, 12, 0.99)); }
+html.theme-ny .spinner { background: conic-gradient(from 0deg, transparent 0 62%, #c99643 80%, #f6e3b8 92%, transparent 93%); }
+html.theme-ny .splash { background: radial-gradient(1000px 700px at 50% 40%, #13213a, #04070d 70%); }
+html.theme-ny .pause { background: rgba(3, 7, 15, 0.58); }
+
+/* ───────── HUD ───────── */
+html.theme-ny .hud-chip, html.theme-ny .hud-bars, html.theme-ny .quest, html.theme-ny .hud-target, html.theme-ny .hud-hint, html.theme-ny .mp-list, html.theme-ny .mp-line, html.theme-ny .mp-tag {
+  background: var(--ny-glass-soft); box-shadow: inset 0 0 0 1px var(--stroke-2), 0 10px 24px -14px #000; }
+html.theme-ny .hud-chip.money { color: var(--amber-3); }
+html.theme-ny .hud-chip.money::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: 0; background: var(--amber); -webkit-mask: var(--ny-flake) center / contain no-repeat; mask: var(--ny-flake) center / contain no-repeat; }
+html.theme-ny .quest { box-shadow: inset 0 0 0 1px var(--stroke-2), inset 3px 0 0 var(--amber), 0 12px 26px -14px #000; }
+html.theme-ny .quest p { color: #c8d4e2; }
+html.theme-ny .minimap { box-shadow: 0 0 0 2px rgba(214, 232, 255, 0.4), 0 0 0 5px rgba(4, 10, 22, 0.55), 0 12px 26px -12px #000; }
+html.theme-ny .hud-hint kbd { color: #1a1508; background: var(--ny-gold); box-shadow: inset 0 -2px 0 rgba(120, 76, 10, 0.35); }
+html.theme-ny .bar-track, html.theme-ny .t-track { background: rgba(0, 4, 12, 0.5); }
+html.theme-ny .bar.food .bar-fill, html.theme-ny .t-fill { background-color: var(--amber); }
+html.theme-ny .bar.hp .bar-fill { background-color: var(--holly); }
+html.theme-ny .build-hint { box-shadow: inset 0 0 0 1px rgba(233, 196, 124, 0.55), 0 12px 26px -14px #000; }
+
+/* панель быстрых слотов + гирлянда над ней (лампочки над каждым слотом, по очереди мерцают) */
+html.theme-ny .hotbar { background: var(--ny-glass); box-shadow: inset 0 0 0 1px var(--stroke-2), inset 0 1px 0 rgba(220, 236, 255, 0.14), 0 14px 30px -14px #000; overflow: visible; }
+html.theme-ny .slot { background: rgba(0, 5, 14, 0.42); border-color: var(--stroke); }
+html.theme-ny .slot:hover { background: rgba(200, 222, 255, 0.09); }
+html.theme-ny .slot.sel { border-color: var(--amber); background: rgba(233, 196, 124, 0.12); box-shadow: 0 0 0 2px rgba(233, 196, 124, 0.3), inset 0 -10px 16px -8px rgba(233, 196, 124, 0.32); }
+.ny-garland { display: none; }
+html.theme-ny .ny-garland { display: block; position: absolute; left: 7px; right: 7px; top: -9px; height: 24px; pointer-events: none; z-index: 1; }
+html.theme-ny .ny-garland, html.theme-ny .ny-garland i { background-repeat: repeat-x; background-size: 236px 24px; background-position: 27px 0; }
+html.theme-ny .ny-garland { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='236' height='24'%3E%3Cpath d='M0 8Q14.75 8 29.5 3Q59 13 88.5 3Q118 13 147.5 3Q177 13 206.5 3Q221.25 8 236 8' fill='none' stroke='%23b9c8d8' stroke-opacity='.5' stroke-width='1.2'/%3E%3Crect x='27.7' y='3.6' width='3.6' height='3' rx='.7' fill='%2356626e'/%3E%3Cellipse cx='29.5' cy='10.6' rx='3.3' ry='4.6' fill='%23c89a46'/%3E%3Crect x='86.7' y='3.6' width='3.6' height='3' rx='.7' fill='%2356626e'/%3E%3Cellipse cx='88.5' cy='10.6' rx='3.3' ry='4.6' fill='%23b2413a'/%3E%3Crect x='145.7' y='3.6' width='3.6' height='3' rx='.7' fill='%2356626e'/%3E%3Cellipse cx='147.5' cy='10.6' rx='3.3' ry='4.6' fill='%233b8c66'/%3E%3Crect x='204.7' y='3.6' width='3.6' height='3' rx='.7' fill='%2356626e'/%3E%3Cellipse cx='206.5' cy='10.6' rx='3.3' ry='4.6' fill='%234f8cba'/%3E%3C/svg%3E"); }
+html.theme-ny .ny-garland i { position: absolute; inset: 0; filter: drop-shadow(0 0 3px rgba(255, 220, 160, 0.5)); animation: ny-twinkle 3.4s ease-in-out infinite; }
+html.theme-ny .ny-garland i:first-child { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='236' height='24'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.4' stop-color='%23fff' stop-opacity='.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='29.5' cy='10.6' rx='2.9' ry='4.2' fill='%23ffd98a'/%3E%3Cellipse cx='28.6' cy='9.6' rx='1' ry='1.6' fill='%23fff' fill-opacity='.8'/%3E%3Ccircle cx='29.5' cy='10.5' r='8.5' fill='url%28%23g%29' opacity='.45'/%3E%3Cellipse cx='147.5' cy='10.6' rx='2.9' ry='4.2' fill='%236fe2aa'/%3E%3Cellipse cx='146.6' cy='9.6' rx='1' ry='1.6' fill='%23fff' fill-opacity='.8'/%3E%3Ccircle cx='147.5' cy='10.5' r='8.5' fill='url%28%23g%29' opacity='.45'/%3E%3C/svg%3E"); }
+html.theme-ny .ny-garland i:last-child { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='236' height='24'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='.4' stop-color='%23fff' stop-opacity='.3'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='88.5' cy='10.6' rx='2.9' ry='4.2' fill='%23ff7a6b'/%3E%3Cellipse cx='87.6' cy='9.6' rx='1' ry='1.6' fill='%23fff' fill-opacity='.8'/%3E%3Ccircle cx='88.5' cy='10.5' r='8.5' fill='url%28%23g%29' opacity='.45'/%3E%3Cellipse cx='206.5' cy='10.6' rx='2.9' ry='4.2' fill='%2397d4ff'/%3E%3Cellipse cx='205.6' cy='9.6' rx='1' ry='1.6' fill='%23fff' fill-opacity='.8'/%3E%3Ccircle cx='206.5' cy='10.5' r='8.5' fill='url%28%23g%29' opacity='.45'/%3E%3C/svg%3E"); animation-delay: -1.7s; }
+@keyframes ny-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+html.theme-ny.motion-reduced .ny-garland i, html.theme-ny.rm .ny-garland i { animation: none; }
+html.theme-ny.lowfx .ny-garland i { filter: none; }
+
+/* карточки и списки в окнах */
+html.theme-ny .recipe { background: rgba(0, 5, 14, 0.3); }
+html.theme-ny .recipe:hover { background: rgba(200, 222, 255, 0.07); border-color: rgba(233, 196, 124, 0.45); }
+html.theme-ny .recipe.sel { background: rgba(233, 196, 124, 0.12); box-shadow: inset 3px 0 0 var(--amber); }
+html.theme-ny .wt th { color: #d7c08e; }
+html.theme-ny .wt tr:hover td { background: rgba(200, 222, 255, 0.04); }
+html.theme-ny .m-stats span, html.theme-ny .m-prog { background: rgba(0, 5, 14, 0.35); }
+html.theme-ny .crow b { color: var(--amber); }
+
+/* ───────── меню ───────── */
+html.theme-ny .ttl-eyebrow i { transform: none; border: 0; width: 13px; height: 13px; box-shadow: none; background: var(--amber); -webkit-mask: var(--ny-flake) center / contain no-repeat; mask: var(--ny-flake) center / contain no-repeat; }
+html.theme-ny .hm-item:hover, html.theme-ny .hm-item:focus-visible, html.theme-ny .hm-item.kb { background: linear-gradient(90deg, rgba(233, 196, 124, 0.14), rgba(233, 196, 124, 0) 85%); }
+html.theme-ny .hm-item::before { background: linear-gradient(var(--amber-3), var(--amber-2)); box-shadow: 0 0 12px rgba(240, 200, 120, 0.7); }
+html.theme-ny .hm-item.main { color: var(--amber-3); }
+html.theme-ny .hm-teaser { background: var(--ny-glass-soft); box-shadow: inset 0 0 0 1px var(--stroke-2), 0 20px 50px -20px #000; }
+html.theme-ny .menu::before { background: linear-gradient(90deg, rgba(3, 7, 16, 0.88) 0%, rgba(3, 7, 16, 0.6) 30%, rgba(3, 7, 16, 0.12) 56%, rgba(3, 7, 16, 0) 70%), linear-gradient(0deg, rgba(3, 7, 16, 0.6) 0%, rgba(3, 7, 16, 0) 22%); }
+html.theme-ny .menu:has(.menu-body:not(.home))::before { background: linear-gradient(90deg, rgba(3, 7, 16, 0.9) 0%, rgba(3, 7, 16, 0.7) 50%, rgba(3, 7, 16, 0.25) 78%, rgba(3, 7, 16, 0.1) 100%); }
+
+/* облегчённые эффекты: без кромки снега и свечений */
+html.theme-ny.lowfx .panel::before { display: none; }
+
+/* ───────── энциклопедия и карта знаний ───────── */
+html.theme-ny .wiki { background: radial-gradient(1400px 900px at 40% 40%, #15213a 0%, #0b1222 60%, #060a14 100%); }
+html.theme-ny .kg-head, html.theme-ny .kg-foot { background: rgba(6, 11, 22, 0.78); }
+html.theme-ny .kg-view { background-image: radial-gradient(rgba(196, 220, 255, 0.08) 1px, transparent 1.5px); }
+html.theme-ny .kg-results, html.theme-ny .kg-cat-in, html.theme-ny .kg-elabel { background: #0f1729; }
+html.theme-ny .kg-card { background: rgba(13, 20, 34, 0.96); }
+html.theme-ny .kg-enode, html.theme-ny .kg-node { background: linear-gradient(180deg, #1c2840, #121b2e); }
+html.theme-ny .kg-enode.note { background: none; }
+html.theme-ny .kg-node.root, html.theme-ny .kg-enode.center { background: linear-gradient(180deg, #33301f, #1c1a12); box-shadow: inset 0 0 0 1.5px var(--amber), 0 12px 30px -12px #000; }
+html.theme-ny .kg-ico { background: color-mix(in srgb, var(--c) 14%, #0b1222); }
+html.theme-ny .kg-prog i { background: linear-gradient(90deg, #c99643, #f6e3b8); }
+html.theme-ny .kg-cat { background: rgba(2, 6, 14, 0.7); }
+html.theme-ny .kg-cat-grid a:hover { background: rgba(233, 196, 124, 0.14); }
+html.theme-ny .look-cv { background: radial-gradient(circle at 50% 40%, rgba(168, 216, 255, 0.14), rgba(0, 0, 0, 0.25) 70%); }
+html.theme-ny .ico-btn.sel { background: rgba(233, 196, 124, 0.16); }
+html.theme-ny .mp-in { background: rgba(10, 16, 28, 0.95); }
